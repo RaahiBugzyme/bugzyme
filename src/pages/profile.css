@@ -532,11 +532,17 @@
   background: var(--cbg);
 }
 
+.profile-photo-add {
+  position: relative;
+}
+
 .profile-photo-add input {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   opacity: 0;
+  cursor: pointer;
 }
 
 .profile-photo-add:focus-within {
