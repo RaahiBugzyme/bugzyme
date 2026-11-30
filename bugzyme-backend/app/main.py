@@ -2160,15 +2160,6 @@ def _hash_verification_code(code: str) -> str:
     return hashlib.sha256(code.strip().encode("utf-8")).hexdigest()
 
 
-def _ensure_auth_verification_table(db: Session) -> None:
-    """Ensure the auth_verification_codes table exists."""
-    try:
-        bind = db.get_bind()
-        models.AuthVerificationCode.__table__.create(bind=bind, checkfirst=True)
-    except Exception as exc:
-        logger.warning("Could not auto-ensure auth_verification_codes table: %s", exc)
-
-
 def _issue_verification_code(
     db: Session,
     identifier: str,
@@ -2188,20 +2179,11 @@ def _issue_verification_code(
         ).count()
     except Exception as db_exc:
         db.rollback()
-        _ensure_auth_verification_table(db)
-        try:
-            recent_count = db.query(models.AuthVerificationCode).filter(
-                models.AuthVerificationCode.identifier == clean_id,
-                models.AuthVerificationCode.purpose == purpose,
-                models.AuthVerificationCode.created_at >= window_start,
-            ).count()
-        except Exception as retry_exc:
-            db.rollback()
-            logger.error("Failed querying auth verification codes: %s", retry_exc)
-            raise HTTPException(
-                status_code=500,
-                detail="Database error while processing verification code request.",
-            ) from retry_exc
+        logger.error("Failed querying auth verification codes: %s", db_exc)
+        raise HTTPException(
+            status_code=500,
+            detail="Database error while processing verification code request.",
+        ) from db_exc
 
     if recent_count >= 3:
         raise HTTPException(
@@ -2252,25 +2234,22 @@ def _verify_verification_code(
     now = datetime.now(timezone.utc).replace(tzinfo=None)
 
     try:
+        # Lock the selected code so concurrent workers cannot both accept the
+        # same one-time code. SQLAlchemy omits FOR UPDATE on backends that do
+        # not support it; PostgreSQL serializes the read/modify/write here.
         record = db.query(models.AuthVerificationCode).filter(
             models.AuthVerificationCode.identifier == clean_id,
             models.AuthVerificationCode.purpose == purpose,
             models.AuthVerificationCode.used == False,
             models.AuthVerificationCode.expires_at >= now,
-        ).order_by(models.AuthVerificationCode.created_at.desc()).first()
+        ).order_by(
+            models.AuthVerificationCode.created_at.desc(),
+            models.AuthVerificationCode.id.desc(),
+        ).with_for_update().first()
     except Exception as db_exc:
         db.rollback()
-        _ensure_auth_verification_table(db)
-        try:
-            record = db.query(models.AuthVerificationCode).filter(
-                models.AuthVerificationCode.identifier == clean_id,
-                models.AuthVerificationCode.purpose == purpose,
-                models.AuthVerificationCode.used == False,
-                models.AuthVerificationCode.expires_at >= now,
-            ).order_by(models.AuthVerificationCode.created_at.desc()).first()
-        except Exception:
-            db.rollback()
-            return False
+        logger.error("Failed querying auth verification code: %s", db_exc)
+        return False
 
     if not record:
         return False
@@ -2326,7 +2305,10 @@ def get_google_auth_url(redirect_uri: str | None = None):
             status_code=503,
             detail="Google Sign-In is not configured. Please set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in backend environment."
         )
-    data = google_auth.build_google_auth_url(redirect_uri=redirect_uri)
+    try:
+        data = google_auth.build_google_auth_url(redirect_uri=redirect_uri)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"authorization_url": data["authorization_url"], "state": data["state"]}
 
 
@@ -2344,7 +2326,12 @@ def google_auth_callback(payload: schemas.GoogleCallbackRequest, db: Session = D
         if not state_data:
             raise HTTPException(status_code=400, detail="Invalid or expired OAuth state parameter")
         code_verifier = payload.code_verifier or state_data.get("code_verifier", "")
-        redirect_uri = state_data.get("redirect_uri") or google_auth.get_google_auth_redirect_uri()
+        try:
+            redirect_uri = google_auth.validate_oauth_redirect_uri(
+                state_data.get("redirect_uri")
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         try:
             tokens = google_auth.exchange_code_for_google_tokens(payload.code, code_verifier, redirect_uri)
             id_token_jwt = tokens.get("id_token")
@@ -2400,13 +2387,29 @@ def google_auth_callback(payload: schemas.GoogleCallbackRequest, db: Session = D
 def send_phone_otp(payload: schemas.PhoneSendOtpRequest, db: Session = Depends(get_db)):
     """Send a 6-digit SMS OTP to a phone number for registration or login."""
     phone = payload.phone_number.strip()
+    if not sms_service.is_sms_configured():
+        raise HTTPException(
+            status_code=503,
+            detail="SMS verification is temporarily unavailable. Please try again later.",
+        )
+
     otp_code = f"{secrets.randbelow(900000) + 100000:06d}"
-    _issue_verification_code(db, phone, "phone_otp", otp_code, ttl_minutes=5)
+    code_record = _issue_verification_code(db, phone, "phone_otp", otp_code, ttl_minutes=5)
 
     try:
         sms_service.send_sms_otp(phone, otp_code)
     except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"SMS delivery error: {exc}")
+        logger.error("Failed to deliver phone verification code: %s", exc)
+        try:
+            db.delete(code_record)
+            db.commit()
+        except Exception:
+            db.rollback()
+            logger.error("Failed to discard undelivered phone verification code")
+        raise HTTPException(
+            status_code=503,
+            detail="Could not send verification code. Please try again later.",
+        ) from exc
 
     return schemas.AuthMessageResponse(message="Verification code sent via SMS", success=True)
 

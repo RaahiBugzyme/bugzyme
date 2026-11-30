@@ -228,6 +228,59 @@ def get_frontend_base_url() -> str:
     return "http://localhost:5173"
 
 
+def _url_origin(value: str) -> str | None:
+    """Return a normalized http(s) origin, or None for an unusable value."""
+    try:
+        parsed = urllib.parse.urlparse((value or "").strip())
+    except ValueError:
+        return None
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+        return None
+    if parsed.username is not None or parsed.password is not None or parsed.fragment:
+        return None
+    try:
+        port = parsed.port
+    except ValueError:
+        return None
+    host = (parsed.hostname or "").lower()
+    if not host:
+        return None
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    default_port = 443 if parsed.scheme.lower() == "https" else 80
+    if port is not None and port != default_port:
+        host = f"{host}:{port}"
+    return f"{parsed.scheme.lower()}://{host}"
+
+
+def allowed_redirect_origins() -> set[str]:
+    """Origins configured for this deployment; Google still checks exact URIs."""
+    configured = (
+        get_frontend_base_url(),
+        getattr(settings, "GOOGLE_AUTH_REDIRECT_URI", ""),
+        getattr(settings, "GOOGLE_REDIRECT_URI", ""),
+    )
+    origins = set()
+    for value in configured:
+        origin = _url_origin(value or "")
+        if origin:
+            origins.add(origin)
+    return origins
+
+
+def validate_oauth_redirect_uri(redirect_uri: str | None = None) -> str:
+    """Reject redirect URIs outside the operator-configured origins."""
+    candidate = (redirect_uri or "").strip() or get_google_auth_redirect_uri()
+    origin = _url_origin(candidate)
+    if not origin:
+        raise ValueError("Google redirect URI must be an absolute http(s) URL")
+    if getattr(settings, "PRODUCTION_MODE", False) and not origin.startswith("https://"):
+        raise ValueError("Google redirect URI must use HTTPS in production")
+    if origin not in allowed_redirect_origins():
+        raise ValueError("Google redirect URI origin is not configured for this deployment")
+    return candidate
+
+
 def build_google_auth_url(
     user_id: Optional[str] = None,
     redirect_uri: Optional[str] = None,
@@ -243,7 +296,7 @@ def build_google_auth_url(
 
     state = generate_state()
     verifier, challenge = generate_pkce_pair()
-    callback_uri = redirect_uri or get_google_auth_redirect_uri()
+    callback_uri = validate_oauth_redirect_uri(redirect_uri)
     stored_user_id = user_id or "anonymous_auth"
 
     save_oauth_state(
@@ -318,7 +371,6 @@ def exchange_code_for_google_tokens(
 def verify_google_id_token(
     id_token_jwt: str,
     client_id: Optional[str] = None,
-    mock_claims: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Verify Google OpenID Connect ID token using Google's official verification library.
@@ -331,10 +383,6 @@ def verify_google_id_token(
     5. User email must be verified (email_verified is True).
     6. Extract stable 'sub' identifier.
     """
-    if mock_claims is not None:
-        # Automated testing hook with verified claims
-        return _validate_claims(mock_claims, client_id or settings.GOOGLE_CLIENT_ID or "mock-client-id")
-
     expected_client_id = client_id or settings.GOOGLE_CLIENT_ID
     if not expected_client_id:
         raise ValueError("Cannot verify ID token: GOOGLE_CLIENT_ID is not configured.")
@@ -367,10 +415,11 @@ def _validate_claims(claims: Dict[str, Any], expected_audience: str) -> Dict[str
 
     # 3. Expiration verification
     exp = claims.get("exp")
-    if exp:
-        exp_dt = datetime.fromtimestamp(exp, tz=timezone.utc)
-        if exp_dt < datetime.now(timezone.utc):
-            raise ValueError("Google ID token has expired.")
+    if not isinstance(exp, (int, float)) or isinstance(exp, bool):
+        raise ValueError("Google ID token is missing a valid expiration claim.")
+    exp_dt = datetime.fromtimestamp(exp, tz=timezone.utc)
+    if exp_dt < datetime.now(timezone.utc):
+        raise ValueError("Google ID token has expired.")
 
     # 4. Verified email requirement
     email_verified = claims.get("email_verified")

@@ -53,8 +53,8 @@ class AuthFeaturesTestCase(unittest.TestCase):
         self.db.rollback()
         self.db.close()
 
-    def test_google_auth_mock_claims_verification(self):
-        """Test Google ID token verification with mock claims."""
+    def test_google_id_token_claims_validation(self):
+        """Validate Google claim rules without accepting forged transport tokens."""
         mock_claims = {
             "iss": "https://accounts.google.com",
             "aud": "mock-client-id",
@@ -65,7 +65,7 @@ class AuthFeaturesTestCase(unittest.TestCase):
             "name": "Google User",
             "picture": "https://example.com/avatar.jpg",
         }
-        claims = google_auth.verify_google_id_token("dummy-jwt", client_id="mock-client-id", mock_claims=mock_claims)
+        claims = google_auth._validate_claims(mock_claims, "mock-client-id")
         self.assertEqual(claims["email"], "googleuser@example.com")
         self.assertEqual(claims["sub"], "google-1234567890")
         self.assertEqual(claims["name"], "Google User")

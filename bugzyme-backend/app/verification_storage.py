@@ -15,6 +15,7 @@ from cryptography.fernet import Fernet, InvalidToken
 MAX_EVIDENCE_BYTES = 10 * 1024 * 1024
 CHUNK_SIZE = 64 * 1024
 EVIDENCE_KEY_PATTERN = re.compile(r"^[a-f0-9]{32}$")
+BACKEND_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 class EvidenceConfigurationError(RuntimeError):
@@ -68,8 +69,11 @@ def private_evidence_root() -> Path:
         "RAAHI_VERIFICATION_STORAGE_DIR",
         "storage/private_verification",
     )
-    root = Path(configured).expanduser().resolve()
-    public_root = Path("uploads").resolve()
+    configured_path = Path(configured).expanduser()
+    if not configured_path.is_absolute():
+        configured_path = BACKEND_ROOT / configured_path
+    root = configured_path.resolve()
+    public_root = (BACKEND_ROOT / "uploads").resolve()
     try:
         root.relative_to(public_root)
     except ValueError:

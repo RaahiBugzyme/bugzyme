@@ -90,7 +90,37 @@ Remaining issues carried into later phases:
 - Production migration identity values, backups, and operator authorization remain explicit prerequisites; no production command was run.
 - Render dashboard Auto Deploy still requires an operator check before cutover.
 
-### Phases 3–9
+### Phase 3 — Authentication, OTP, and verification hardening
+
+Status: COMPLETE
+
+Files changed:
+- `app/services/google_auth.py` — removed the production-facing mock-claims bypass, required a valid expiration claim, added an origin allowlist for OAuth redirects, and required HTTPS in production.
+- `app/main.py` — removes the runtime `CREATE TABLE` fallback so Alembic is the only schema authority, rejects unapproved Google redirect URIs, revalidates the stored callback URI before token exchange, atomically locks one-time verification codes, and discards undelivered SMS OTP records instead of leaving usable codes behind.
+- `app/verification_storage.py` — resolves relative private evidence paths from the backend root so evidence cannot move with the process working directory.
+- `test_auth_hardening.py` — regression tests for no mock auth bypass, no runtime schema DDL, Google claim validation, redirect allowlisting, SMS delivery cleanup, and concurrent OTP single-use.
+- `test_verification_storage.py`, `tests_auth_features.py` — added invalid-reviewer and stable-evidence-path coverage; the standalone Google claim test now calls the private validator directly instead of relying on a transport bypass.
+- `.env.example` — documents Google Sign-In settings and redirect-origin behavior.
+
+Functionality:
+- Google ID tokens still require official signature verification through the Google client library; no forged-claim or mock path remains in production code.
+- Client-supplied OAuth redirects are constrained to configured deployment origins; Google continues to enforce exact registered redirect URIs.
+- One-time OTP/password-reset codes are consumed under a database row lock, so concurrent workers cannot both accept the same code.
+- SMS OTP records are removed when delivery fails; email OTP/reset-link delivery already used the same cleanup pattern.
+- OTP helpers fail closed on database errors instead of silently creating schema at runtime; `auth_verification_codes` is created only by migration `c2f3a4e5b6c7`.
+- Verification evidence remains encrypted, private, fail-closed, and no longer depends on the caller's working directory.
+
+Tests:
+- Targeted auth/verification/safety suite: 48 passed, 0 failed, 1 skipped (18 subtests passed).
+- Standalone `tests_auth_features.py`: 9 passed, 0 failed.
+- Full backend suite: 647 passed, 20 failed, 2 skipped, 75 subtests passed. All 20 failures reproduce the Phase 0/2 baseline exactly (AI SQLite fixtures, DatingML manifest drift, and verification-gated dating tests); no new failure was introduced.
+
+Remaining issues carried into later phases:
+- The same 20 pre-existing failures remain in AI SQLite fixtures, DatingML manifest drift, and verification-gated dating tests. The canonical trust-badge discovery behavior was left unchanged; no product gate was silently flipped.
+- Production OAuth redirect origins, SMS/SMTP credentials, verification reviewers, and encryption keys remain operator-managed and were not read or written.
+- No production database, deployment, or provider API was contacted.
+
+### Phases 4–9
 
 Status: NOT STARTED
 

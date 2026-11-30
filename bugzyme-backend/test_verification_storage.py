@@ -31,6 +31,22 @@ def test_default_reviewer_identity_is_never_assumed(monkeypatch, tmp_path):
         verification_storage.reviewer_user_ids()
 
 
+def test_invalid_reviewer_configuration_is_not_available(monkeypatch, tmp_path):
+    configure_storage(monkeypatch, tmp_path)
+    monkeypatch.setenv("RAAHI_VERIFICATION_REVIEWER_IDS", "not-a-user-id")
+
+    assert verification_storage.workflow_available() is False
+    with pytest.raises(verification_storage.EvidenceConfigurationError):
+        verification_storage.require_workflow_configuration()
+
+
+def test_relative_private_storage_resolves_from_backend_root(monkeypatch):
+    monkeypatch.setenv("RAAHI_VERIFICATION_STORAGE_DIR", "storage/private_verification")
+    expected = verification_storage.BACKEND_ROOT / "storage" / "private_verification"
+
+    assert verification_storage.private_evidence_root() == expected.resolve()
+
+
 def test_evidence_is_encrypted_private_and_deletable(monkeypatch, tmp_path):
     configure_storage(monkeypatch, tmp_path)
     evidence = b"\x89PNG\r\n\x1a\nprivate-test-evidence"
