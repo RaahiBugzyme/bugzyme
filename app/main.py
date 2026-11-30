@@ -1279,6 +1279,16 @@ async def upload_profile_photo(
             detail="Dating profile not found",
         )
 
+    # Check photo count limit (max 4)
+    existing_count = db.query(ProfilePhoto).filter(
+        ProfilePhoto.dating_profile_id == profile.id
+    ).count()
+    if existing_count >= 4:
+        raise HTTPException(
+            status_code=400,
+            detail="Maximum of 4 profile photos allowed",
+        )
+
     content = await file.read()
 
     if not content:
@@ -1287,12 +1297,14 @@ async def upload_profile_photo(
             detail="Empty file",
         )
 
-    if len(content) > 10 * 1024 * 1024:
+    # Enforce 5 MB limit
+    if len(content) > 5 * 1024 * 1024:
         raise HTTPException(
             status_code=413,
-            detail="Maximum file size is 10 MB",
+            detail="Maximum file size is 5 MB",
         )
 
+    # Validate content type
     allowed_types = {
         "image/jpeg": ".jpg",
         "image/png": ".png",
@@ -1306,6 +1318,24 @@ async def upload_profile_photo(
         )
 
     extension = allowed_types[file.content_type]
+
+    # Validate image signature (magic bytes)
+    signatures = {
+        ".jpg": lambda data: data.startswith(b"\xff\xd8\xff"),
+        ".jpeg": lambda data: data.startswith(b"\xff\xd8\xff"),
+        ".png": lambda data: data.startswith(b"\x89PNG\r\n\x1a\n"),
+        ".webp": lambda data: (
+            len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+        ),
+    }
+    check = signatures.get(extension)
+    if check and not check(content[:12]):
+        raise HTTPException(
+            status_code=400,
+            detail="File contents do not match the selected image type",
+        )
+
+    # Generate secure filename with UUID
     filename = f"profile_{profile.id}_{uuid.uuid4()}{extension}"
 
     upload_dir = "uploads"
@@ -1317,11 +1347,17 @@ async def upload_profile_photo(
         with open(file_path, "wb") as image_file:
             image_file.write(content)
 
+        # Determine display_order (append to end)
+        max_order = db.query(models.ProfilePhoto.display_order).filter(
+            models.ProfilePhoto.dating_profile_id == profile.id
+        ).order_by(models.ProfilePhoto.display_order.desc()).first()
+        next_order = (max_order[0] + 1) if max_order else 1
+
         photo = ProfilePhoto(
             dating_profile_id=profile.id,
-            photo_url=f"/static/uploads/{filename}",
+            photo_url=f"/uploads/{filename}",
             is_primary=False,
-            display_order=0,
+            display_order=next_order,
         )
 
         db.add(photo)
@@ -1347,6 +1383,7 @@ async def delete_profile_photo(
 ):
     """Delete an authenticated user's profile photo."""
     from app.models import ProfilePhoto, DatingProfile
+    import os
 
     profile = (
         db.query(DatingProfile)
@@ -1375,8 +1412,29 @@ async def delete_profile_photo(
             detail="Photo not found",
         )
 
+    # Delete the file from disk
+    try:
+        file_path = photo.photo_url.lstrip('/')
+        if os.path.exists(file_path):
+            os.remove(file_path)
+    except Exception:
+        pass  # Ignore file deletion errors
+
+    was_primary = photo.is_primary
     db.delete(photo)
     db.commit()
+
+    # If deleted photo was primary, promote the next one
+    if was_primary:
+        next_photo = (
+            db.query(ProfilePhoto)
+            .filter(ProfilePhoto.dating_profile_id == profile.id)
+            .order_by(ProfilePhoto.display_order)
+            .first()
+        )
+        if next_photo:
+            next_photo.is_primary = True
+            db.commit()
 
     return {"result": "Photo deleted"}
 
