@@ -1,12 +1,14 @@
 
-from functools import lru_cache
+import logging
+import os
 import re
 
-from sentence_transformers import CrossEncoder, SentenceTransformer
 from sqlalchemy.orm import Session
 
 from app.models import UserMemory
 from app.ai.provider_controls import sanitize_provider_text
+
+logger = logging.getLogger(__name__)
 
 
 EMBEDDING_MODEL_NAME = (
@@ -20,33 +22,72 @@ DEFAULT_MIN_SIMILARITY = 0.30
 
 
 # ---------------------------------------------------------
-# MODELS
+# MODELS (lazy and opt-in; no heavyweight import at startup)
 # ---------------------------------------------------------
 
-@lru_cache(maxsize=1)
+_EMBEDDING_MODEL = None
+_RERANKER_MODEL = None
+
+
+def _is_heavy_ml_enabled() -> bool:
+    """Return True only when heavyweight local ML is explicitly enabled."""
+    return os.getenv("ENABLE_HEAVY_AI", "false").strip().lower() in {"true", "1", "yes"}
+
+
 def get_embedding_model():
-    return SentenceTransformer(EMBEDDING_MODEL_NAME)
+    """Load the embedding model on first use, or return None when disabled."""
+    global _EMBEDDING_MODEL
+    if not _is_heavy_ml_enabled():
+        return None
+    if _EMBEDDING_MODEL is None:
+        try:
+            from sentence_transformers import SentenceTransformer
+
+            _EMBEDDING_MODEL = SentenceTransformer(EMBEDDING_MODEL_NAME)
+        except Exception as exc:
+            logger.warning("Embedding model unavailable: %s", exc)
+            return None
+    return _EMBEDDING_MODEL
 
 
-@lru_cache(maxsize=1)
 def get_reranker_model():
-    return CrossEncoder(RERANKER_MODEL_NAME)
+    """Load the reranker model on first use, or return None when disabled."""
+    global _RERANKER_MODEL
+    if not _is_heavy_ml_enabled():
+        return None
+    if _RERANKER_MODEL is None:
+        try:
+            from sentence_transformers import CrossEncoder
+
+            _RERANKER_MODEL = CrossEncoder(RERANKER_MODEL_NAME)
+        except Exception as exc:
+            logger.warning("Reranker model unavailable: %s", exc)
+            return None
+    return _RERANKER_MODEL
 
 
 # ---------------------------------------------------------
 # EMBEDDINGS
 # ---------------------------------------------------------
 
-def generate_embedding(text: str) -> list[float]:
+def generate_embedding(text: str) -> list[float] | None:
+    """Generate an embedding only when heavy ML is enabled; otherwise None."""
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Text cannot be empty.")
 
-    embedding = get_embedding_model().encode(
-        text.strip(),
-        normalize_embeddings=True,
-    )
+    model = get_embedding_model()
+    if model is None:
+        return None
 
-    return embedding.tolist()
+    try:
+        embedding = model.encode(
+            text.strip(),
+            normalize_embeddings=True,
+        )
+        return embedding.tolist()
+    except Exception as exc:
+        logger.warning("Embedding generation failed: %s", exc)
+        return None
 
 
 # ---------------------------------------------------------
@@ -248,6 +289,58 @@ def memory_matches_topic(memory_text: str, topic: str) -> bool:
 # SEMANTIC MEMORY SEARCH
 # ---------------------------------------------------------
 
+def _stem(term: str) -> str:
+    for suffix in ("ing", "ed", "es", "s"):
+        if len(term) > 4 and term.endswith(suffix):
+            return term[: -len(suffix)]
+    return term
+
+
+def _search_memories_without_embeddings(
+    db: Session, user_id: int, query: str, limit: int, min_similarity: float
+) -> list[dict]:
+    """Lightweight, user-scoped text search used when heavy ML is disabled."""
+    lowered = query.casefold()
+    terms = {_stem(term) for term in re.findall(r"\w+", lowered) if len(term) > 2}
+    preference_query = contains_keyword(lowered, ("prefer", "style", "communicat", "like"))
+    rows = (
+        db.query(UserMemory)
+        .filter(UserMemory.user_id == user_id)
+        .order_by(UserMemory.created_at.desc(), UserMemory.id.desc())
+        .all()
+    )
+    results = []
+    for memory in rows:
+        memory_terms = {
+            _stem(term)
+            for term in re.findall(r"\w+", (memory.memory_text or "").casefold())
+            if len(term) > 2
+        }
+        overlap = len(terms & memory_terms)
+        category_match = preference_query and memory.memory_type in {
+            "preference", "communication_style"
+        }
+        if not overlap and not category_match:
+            continue
+        score = round(
+            min(1.0, overlap / max(len(terms), 1) + (0.3 if category_match else 0.0)),
+            4,
+        )
+        if score < min_similarity:
+            continue
+        results.append({
+            "id": memory.id,
+            "memory_text": memory.memory_text,
+            "memory_type": memory.memory_type,
+            "confidence": memory.confidence,
+            "similarity": score,
+            "created_at": memory.created_at,
+        })
+        if len(results) >= limit:
+            break
+    return results
+
+
 def search_memories(
     db: Session,
     user_id: int,
@@ -275,6 +368,10 @@ def search_memories(
         raise ValueError("min_similarity must be between -1 and 1.")
 
     query_embedding = generate_embedding(query.strip())
+    if query_embedding is None:
+        return _search_memories_without_embeddings(
+            db, user_id, query.strip(), limit, min_similarity
+        )
 
     distance = UserMemory.embedding.cosine_distance(query_embedding)
 
@@ -386,13 +483,14 @@ def rerank_memories(
         return []
 
     model = get_reranker_model()
-
-    pairs = [
-        [query, memory["memory_text"].strip()]
-        for memory in unique_memories
-    ]
-
-    scores = model.predict(pairs)
+    if model is None:
+        scores = [float(item.get("similarity", 0.0)) for item in unique_memories]
+    else:
+        pairs = [
+            [query, memory["memory_text"].strip()]
+            for memory in unique_memories
+        ]
+        scores = model.predict(pairs)
 
     reranked = []
 
