@@ -36,3 +36,8 @@ watchfiles==1.2.0
 websockets==17.1
 pgvector==0.5.1
 groq==0.9.0
+python-magic==0.4.27
+pytesseract==0.3.10
+opencv-python-headless==4.10.0.84
+celery==5.4.0
+redis==5.2.1

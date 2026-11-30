@@ -263,11 +263,15 @@ class MatchesResponseSchema(BaseModel):
 class VerificationRecordSchema(BaseModel):
     id: int
     user_id: int
-    verification_type: str  # "face" | "id"
-    status: Literal["pending", "passed", "failed", "cancelled"]
+    verification_type: str  # "face" | "id_college" | "id_work" | "id_govt"
+    status: Literal["processing", "pending_review", "verified", "rejected", "failed", "cancelled", "pending", "passed"]
     reviewed_at: datetime | None = None
     attempt_count: int
     created_at: datetime
+    confidence_score: float | None = None
+    extracted_data: dict | None = None
+    fraud_signals: list[str] | None = None
+    processing_time_ms: int | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -278,13 +282,19 @@ class VerificationStatusSchema(BaseModel):
     is_face_verified: bool
     is_id_verified: bool
     verification_available: bool = True
+    onboarding_blocked: bool = False
+    can_proceed_onboarding: bool = True
 
 
 class VerificationSubmissionSchema(BaseModel):
     verification_id: int
     verification_type: str
-    status: Literal["pending"] = "pending"
+    status: Literal["processing", "pending_review", "verified", "rejected", "failed", "pending"] = "processing"
     submitted_at: datetime = Field(default_factory=datetime.utcnow)
+    confidence_score: float | None = None
+    extracted_data: dict | None = None
+    fraud_signals: list[str] | None = None
+    processing_time_ms: int | None = None
 
 
 class ProfileCompletionSchema(BaseModel):

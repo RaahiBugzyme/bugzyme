@@ -4473,6 +4473,9 @@ async def deactivate_account(
 # VERIFICATION APIs
 # ============================================================
 
+VERIFICATION_ID_TYPES = {"id_college", "id_work", "id_govt"}
+
+
 @app.get("/api/v1/verification/status")
 async def verification_status(
     current_user: models.User = Depends(get_current_user),
@@ -4488,7 +4491,7 @@ async def verification_status(
     )
 
     is_face = any(r.verification_type == "face" for r in records)
-    is_id = any(r.verification_type == "id" for r in records)
+    is_id = any(r.verification_type in VERIFICATION_ID_TYPES for r in records)
 
     current_status: str | None = None
     if records:
@@ -4507,6 +4510,10 @@ async def verification_status(
         if dp.verification_status:
             current_status = dp.verification_status
 
+    # Determine if user can proceed with onboarding
+    # User can proceed if they have submitted documents (not NOT_SUBMITTED)
+    onboarding_blocked = current_status in (None, "not_submitted")
+
     return {
         "verifications": [
             {
@@ -4524,6 +4531,8 @@ async def verification_status(
         "is_face_verified": is_face,
         "is_id_verified": is_id,
         "verification_available": True,
+        "onboarding_blocked": onboarding_blocked,
+        "can_proceed_onboarding": not onboarding_blocked,
     }
 
 
@@ -4533,8 +4542,9 @@ async def upload_face_verification(
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Upload a face verification photo."""
+    """Upload a face verification photo and process automatically."""
     from app.models import VerificationRecord, DatingProfile
+    from app.verification_service import get_verification_orchestrator, VerificationStatus
     import os
     import uuid
 
@@ -4563,25 +4573,25 @@ async def upload_face_verification(
     except Exception:
         raise HTTPException(status_code=500, detail="Failed to save file")
 
-    # Create verification record
+    # Create verification record with PROCESSING status
     rec = VerificationRecord(
         user_id=current_user.id,
         verification_type="face",
-        status="pending",
+        status="processing",
         reviewed_at=None,
         attempt_count=1,
         created_at=utcnow(),
     )
     db.add(rec)
 
-    # Update DatingProfile verification_status to pending
+    # Update DatingProfile verification_status to processing
     dp = (
         db.query(DatingProfile)
         .filter(DatingProfile.user_id == current_user.id)
         .first()
     )
     if dp:
-        dp.verification_status = "pending"
+        dp.verification_status = "processing"
 
     try:
         db.commit()
@@ -4592,12 +4602,62 @@ async def upload_face_verification(
             os.remove(file_path)
         raise
 
-    return {
-        "verification_id": rec.id,
-        "verification_type": "face",
-        "status": "pending",
-        "submitted_at": rec.created_at.isoformat() + "Z",
-    }
+    # Process verification automatically in background
+    # For now, process synchronously; in production use Celery/RQ
+    try:
+        orchestrator = get_verification_orchestrator()
+        result = orchestrator.process_face_verification(Path(file_path))
+
+        # Update record with result
+        rec.status = result.status.value
+        rec.reviewed_at = utcnow() if result.status in (VerificationStatus.VERIFIED, VerificationStatus.REJECTED, VerificationStatus.FAILED) else None
+
+        # Update DatingProfile based on result
+        if dp:
+            if result.status == VerificationStatus.VERIFIED:
+                dp.is_face_verified = True
+                # Check if ID is also verified
+                if dp.is_id_verified:
+                    dp.verification_status = "verified"
+                else:
+                    dp.verification_status = "pending"  # ID still pending
+            elif result.status == VerificationStatus.REJECTED:
+                dp.verification_status = "rejected"
+            elif result.status == VerificationStatus.FAILED:
+                dp.verification_status = "failed"
+            else:  # PENDING_REVIEW
+                dp.verification_status = "pending_review"
+
+        db.commit()
+        db.refresh(rec)
+
+        return {
+            "verification_id": rec.id,
+            "verification_type": "face",
+            "status": rec.status,
+            "confidence_score": result.confidence_score,
+            "submitted_at": rec.created_at.isoformat() + "Z",
+            "reviewed_at": rec.reviewed_at.isoformat() + "Z" if rec.reviewed_at else None,
+            "extracted_data": result.extracted_data,
+            "fraud_signals": result.fraud_signals,
+            "processing_time_ms": result.processing_time_ms,
+        }
+    except Exception as e:
+        logger.error(f"Face verification processing failed: {e}")
+        rec.status = "failed"
+        rec.reviewed_at = utcnow()
+        if dp:
+            dp.verification_status = "failed"
+        db.commit()
+        return {
+            "verification_id": rec.id,
+            "verification_type": "face",
+            "status": "failed",
+            "confidence_score": 0.0,
+            "submitted_at": rec.created_at.isoformat() + "Z",
+            "reviewed_at": rec.reviewed_at.isoformat() + "Z" if rec.reviewed_at else None,
+            "error_message": str(e),
+        }
 
 
 @app.post("/api/v1/verification/id", status_code=202)
@@ -4607,10 +4667,12 @@ async def upload_id_verification(
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Upload an ID verification document."""
+    """Upload an ID verification document and process automatically."""
     from app.models import VerificationRecord, DatingProfile
+    from app.verification_service import get_verification_orchestrator, VerificationStatus, VerificationType
     import os
     import uuid
+    from pathlib import Path
 
     # Validate id_type
     if id_type not in {"id_college", "id_work", "id_govt"}:
@@ -4647,25 +4709,56 @@ async def upload_id_verification(
     except Exception:
         raise HTTPException(status_code=500, detail="Failed to save file")
 
-    # Create verification record
+    # Find user's face verification file for face matching
+    face_file_path = None
+    face_records = (
+        db.query(VerificationRecord)
+        .filter(
+            VerificationRecord.user_id == current_user.id,
+            VerificationRecord.verification_type == "face",
+        )
+        .order_by(VerificationRecord.created_at.desc())
+        .all()
+    )
+    for fr in face_records:
+        # Reconstruct the file path from the pattern
+        # This is a simplified approach - in production store the file path in the record
+        pass  # We'll use the most recent face photo from profile photos instead
+
+    # Better: use the user's primary profile photo for face matching
+    from app.models import ProfilePhoto
+    primary_photo = (
+        db.query(ProfilePhoto)
+        .join(DatingProfile, ProfilePhoto.dating_profile_id == DatingProfile.id)
+        .filter(DatingProfile.user_id == current_user.id, ProfilePhoto.is_primary == True)
+        .first()
+    )
+    selfie_path = None
+    if primary_photo and primary_photo.photo_url:
+        # photo_url is like "/uploads/profile_1_uuid.jpg"
+        selfie_path = Path(".") / primary_photo.photo_url.lstrip("/")
+        if not selfie_path.exists():
+            selfie_path = None
+
+    # Create verification record with PROCESSING status
     rec = VerificationRecord(
         user_id=current_user.id,
         verification_type=id_type,
-        status="pending",
+        status="processing",
         reviewed_at=None,
         attempt_count=1,
         created_at=utcnow(),
     )
     db.add(rec)
 
-    # Update DatingProfile verification_status to pending
+    # Update DatingProfile verification_status to processing
     dp = (
         db.query(DatingProfile)
         .filter(DatingProfile.user_id == current_user.id)
         .first()
     )
     if dp:
-        dp.verification_status = "pending"
+        dp.verification_status = "processing"
 
     try:
         db.commit()
@@ -4676,12 +4769,74 @@ async def upload_id_verification(
             os.remove(file_path)
         raise
 
-    return {
-        "verification_id": rec.id,
-        "verification_type": id_type,
-        "status": "pending",
-        "submitted_at": rec.created_at.isoformat() + "Z",
-    }
+    # Process verification automatically
+    try:
+        orchestrator = get_verification_orchestrator()
+        
+        # Map id_type to VerificationType enum
+        vt_map = {
+            "id_govt": VerificationType.ID_GOVT,
+            "id_college": VerificationType.ID_COLLEGE,
+            "id_work": VerificationType.ID_WORK,
+        }
+        vt = vt_map.get(id_type, VerificationType.ID_GOVT)
+        
+        result = orchestrator.process_id_verification(
+            Path(file_path),
+            vt,
+            selfie_path,
+        )
+
+        # Update record with result
+        rec.status = result.status.value
+        rec.reviewed_at = utcnow() if result.status in (VerificationStatus.VERIFIED, VerificationStatus.REJECTED, VerificationStatus.FAILED) else None
+
+        # Update DatingProfile based on result
+        if dp:
+            if result.status == VerificationStatus.VERIFIED:
+                dp.is_id_verified = True
+                # Check if face is also verified
+                if dp.is_face_verified:
+                    dp.verification_status = "verified"
+                else:
+                    dp.verification_status = "pending"  # Face still pending
+            elif result.status == VerificationStatus.REJECTED:
+                dp.verification_status = "rejected"
+            elif result.status == VerificationStatus.FAILED:
+                dp.verification_status = "failed"
+            else:  # PENDING_REVIEW
+                dp.verification_status = "pending_review"
+
+        db.commit()
+        db.refresh(rec)
+
+        return {
+            "verification_id": rec.id,
+            "verification_type": id_type,
+            "status": rec.status,
+            "confidence_score": result.confidence_score,
+            "submitted_at": rec.created_at.isoformat() + "Z",
+            "reviewed_at": rec.reviewed_at.isoformat() + "Z" if rec.reviewed_at else None,
+            "extracted_data": result.extracted_data,
+            "fraud_signals": result.fraud_signals,
+            "processing_time_ms": result.processing_time_ms,
+        }
+    except Exception as e:
+        logger.error(f"ID verification processing failed: {e}")
+        rec.status = "failed"
+        rec.reviewed_at = utcnow()
+        if dp:
+            dp.verification_status = "failed"
+        db.commit()
+        return {
+            "verification_id": rec.id,
+            "verification_type": id_type,
+            "status": "failed",
+            "confidence_score": 0.0,
+            "submitted_at": rec.created_at.isoformat() + "Z",
+            "reviewed_at": rec.reviewed_at.isoformat() + "Z" if rec.reviewed_at else None,
+            "error_message": str(e),
+        }
 
 
 # ============================================================
