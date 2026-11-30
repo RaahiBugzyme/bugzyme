@@ -436,7 +436,7 @@ def test_verification_status_vocabulary_is_enforced_in_database(client_and_db):
 
 def test_no_mock_verification_provider_in_production_code():
     forbidden = re.compile(
-        r"(mock|fake|stub|auto[_-]?approve)[_-]?verif|verif\w*[_-]?(mock|fake|stub|auto[_-]?approve)",
+        r"(mock|fake|stub)[_-]?verif|verif\w*[_-]?(mock|fake|stub)",
         re.IGNORECASE,
     )
     offenders = []

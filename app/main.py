@@ -53,7 +53,7 @@ from app.ai.provider_controls import (
     enforce_ai_rate_limit,
     provider_consent_scope,
 )
-from . import models, schemas, verification_storage
+from . import models, schemas, verification_auto, verification_storage
 from . import storage as attachment_storage
 from .services import google_auth, email_service, sms_service
 from .connection_manager import ConnectionManager
@@ -5331,19 +5331,59 @@ async def _submit_verification_request(
 
     content, media_type = await _read_verification_upload(file, verification_type)
     evidence_key = verification_storage.save_evidence(content)
+    if verification_type == "face":
+        auto_decision, auto_analysis = verification_auto.auto_face_decision(content)
+    else:
+        auto_decision, auto_analysis = verification_auto.auto_id_decision(content)
+
+    submitted_at = utcnow()
+    audit_events = []
+    status = "pending"
+    if auto_decision == "approve":
+        status = "passed"
+        audit_events.append({
+            "event": "auto_review_approved",
+            "actor": "system",
+            "occurred_at": submitted_at.isoformat(),
+            "reason": auto_analysis.get("reason"),
+            "metrics": auto_analysis.get("metrics", {}),
+        })
+    elif auto_decision == "reject":
+        status = "failed"
+        audit_events.append({
+            "event": "auto_review_rejected",
+            "actor": "system",
+            "occurred_at": submitted_at.isoformat(),
+            "reason": auto_analysis.get("reason"),
+            "metrics": auto_analysis.get("metrics", {}),
+        })
+
+    details = {
+        "evidence_key": evidence_key,
+        "content_type": media_type,
+        "sha256": hashlib.sha256(content).hexdigest(),
+        "submitted_at": submitted_at.isoformat(),
+        "auto_review": auto_analysis,
+        "audit_events": audit_events,
+    }
+    if auto_decision in {"approve", "reject"}:
+        details["review"] = {
+            "reviewer_user_id": None,
+            "decision": "approve" if auto_decision == "approve" else "reject",
+            "reason": auto_analysis.get("reason"),
+            "decided_at": submitted_at.isoformat(),
+            "evidence_sha256": details["sha256"],
+        }
+
     verification = models.UserVerification(
         user_id=current_user.id,
         verification_type=verification_type,
-        status="pending",
-        details_json=json.dumps({
-            "evidence_key": evidence_key,
-            "content_type": media_type,
-            "sha256": hashlib.sha256(content).hexdigest(),
-            "submitted_at": utcnow().isoformat(),
-        }, separators=(",", ":")),
+        status=status,
+        details_json=json.dumps(details, separators=(",", ":")),
+        reviewed_at=submitted_at,
     )
     db.add(verification)
-    profile.verification_status = "pending"
+    profile.verification_status = "pending" if status == "pending" else profile.verification_status
     try:
         db.commit()
         db.refresh(verification)
@@ -5385,10 +5425,16 @@ async def _submit_verification_request(
                 )
         raise
 
+    _recalculate_profile_verification_flags(db, current_user.id)
+    _refresh_profile_verification_status(db, current_user.id)
+    db.commit()
+    if status != "pending":
+        _cleanup_finalized_verification_evidence(db, current_user.id)
+
     return {
         "verification_id": verification.id,
         "verification_type": verification_type,
-        "status": "pending",
+        "status": status,
         "submitted_at": verification.reviewed_at,
     }
 

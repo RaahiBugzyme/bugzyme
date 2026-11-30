@@ -22,6 +22,16 @@ class EvidenceConfigurationError(RuntimeError):
     """The encryption key or private storage configuration is unavailable."""
 
 
+def auto_review_enabled() -> bool:
+    """Whether conservative automatic review may approve qualifying evidence."""
+    return os.getenv("RAAHI_VERIFICATION_AUTO_APPROVE", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
 def reviewer_user_ids() -> set[int]:
     """Read reviewer account IDs from operator-managed server configuration.
 
@@ -52,6 +62,8 @@ def workflow_available() -> bool:
     try:
         _fernet()
         private_evidence_root()
+        if auto_review_enabled():
+            return True
         return bool(reviewer_user_ids())
     except EvidenceConfigurationError:
         return False
@@ -60,8 +72,13 @@ def workflow_available() -> bool:
 def require_workflow_configuration() -> None:
     _fernet()
     private_evidence_root()
-    if not reviewer_user_ids():
-        raise EvidenceConfigurationError("Verification review is not configured")
+    if auto_review_enabled():
+        return
+    try:
+        if not reviewer_user_ids():
+            raise EvidenceConfigurationError("Verification review is not configured")
+    except EvidenceConfigurationError as exc:
+        raise exc
 
 
 def private_evidence_root() -> Path:
