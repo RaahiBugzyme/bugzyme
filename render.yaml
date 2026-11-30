@@ -5,8 +5,8 @@ services:
   - type: web
     name: bugzyme-backend
     runtime: python
-    branch: main
-    rootDir: bugzyme-backend
+    branch: backend
+    rootDir: .
     plan: free
     autoDeploy: false
     pythonVersion: "3.13.5"
@@ -92,8 +92,8 @@ services:
   - type: static
     name: bugzyme-frontend
     runtime: node
-    branch: main
-    rootDir: raahi-frontend
+    branch: frontend
+    rootDir: .
     plan: free
     autoDeploy: false
     buildCommand: npm install && npm run build

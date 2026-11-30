@@ -85,3 +85,22 @@ def test_frontend_contract_environment_and_health_check_present():
     env = {item["key"]: item["value"] for item in frontend["envVars"]}
     assert env["VITE_ENABLE_DEMO_MODE"] == "false"
     assert env["VITE_API_BASE_URL"].startswith("https://")
+
+
+def test_blueprint_tracks_separated_backend_and_frontend_branches():
+    data = _load_blueprint()
+    backend = _backend_service()
+    frontend = next(service for service in data["services"] if service["name"] == "bugzyme-frontend")
+
+    assert backend["branch"] == "backend"
+    assert backend["rootDir"] == "."
+    assert backend["startCommand"] == "uvicorn app.main:app --host 0.0.0.0 --port $PORT"
+    assert backend["buildCommand"] == "pip install -r requirements.txt"
+
+    assert frontend["branch"] == "frontend"
+    assert frontend["rootDir"] == "."
+    assert frontend["staticPublishPath"] == "dist"
+    assert "npm run build" in frontend["buildCommand"]
+
+    assert {service["branch"] for service in data["services"]} == {"backend", "frontend"}
+    assert {service["rootDir"] for service in data["services"]} == {"."}
