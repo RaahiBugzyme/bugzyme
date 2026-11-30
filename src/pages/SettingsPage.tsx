@@ -75,6 +75,7 @@ export function SettingsPage() {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-color-scheme', darkMode ? 'dark' : 'light')
+    document.documentElement.style.colorScheme = darkMode ? 'dark' : 'light'
   }, [darkMode])
 
   // Blocked users

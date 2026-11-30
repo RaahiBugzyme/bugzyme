@@ -117,6 +117,25 @@ button { -webkit-appearance: none; appearance: none; }
 
 .app-shell { min-height: 100vh; min-height: 100svh; background: var(--bg-deep); }
 
+html[data-color-scheme="light"] {
+  --bd: #f7f8fc;
+  --bg-deep: #f7f8fc;
+  --bg-mid: #eef1f8;
+  --white: #111827;
+  --text-muted: rgba(17, 24, 39, 0.62);
+  --cbg: rgba(168, 85, 247, 0.08);
+  --cbr: rgba(168, 85, 247, 0.22);
+  --btn-glass: rgba(0, 0, 0, 0.05);
+  --btn-border: rgba(0, 0, 0, 0.12);
+  color-scheme: light;
+}
+
+html[data-color-scheme="light"] body,
+html[data-color-scheme="light"] .app-shell {
+  background: var(--bg-deep);
+  color: var(--white);
+}
+
 .landing-screen {
   position: fixed;
   inset: 0;

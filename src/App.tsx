@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import LandingPage from './pages/LandingPage'
 import { IntegrationLayout } from './components/IntegrationLayout'
@@ -21,9 +21,32 @@ import VerificationPage from './pages/VerificationPage'
 
 const OnboardingPage = lazy(() => import('./pages/OnboardingPage'))
 
+function ColorSchemeSync() {
+  useEffect(() => {
+    const apply = () => {
+      let dark = true
+      try {
+        dark = localStorage.getItem('raahi_setting_darkMode') !== 'false'
+      } catch {
+        dark = true
+      }
+      document.documentElement.setAttribute('data-color-scheme', dark ? 'dark' : 'light')
+      document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+    }
+    apply()
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === 'raahi_setting_darkMode') apply()
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+  return null
+}
+
 export default function App() {
   return (
     <BrowserRouter>
+      <ColorSchemeSync />
       <ThemeProvider>
         <AuthProvider>
         <DatingProfileProvider>
