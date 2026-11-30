@@ -33,6 +33,7 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.datastructures import MutableHeaders
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from jose import JWTError, jwt
 from pwdlib import PasswordHash
@@ -95,6 +96,18 @@ MAX_REQUEST_BYTES = _env_positive_int(
     minimum=1024,
 )
 REQUEST_TOO_LARGE_DETAIL = "Request body exceeds the configured size limit"
+
+REQUEST_ID_HEADER = "X-Request-ID"
+REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": (
+        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    ),
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+}
 
 PRODUCTION_MODE = os.getenv("RAAHI_ENVIRONMENT", "development").strip().lower() == "production"
 
@@ -422,6 +435,45 @@ class RequestSizeLimitMiddleware:
         await self.app(scope, replay_receive, send)
 
 
+class RequestContextMiddleware:
+    """Attach a safe request ID and baseline security headers to every HTTP response."""
+
+    def __init__(self, app, headers=None):
+        self.app = app
+        self.headers = dict(headers or SECURITY_HEADERS)
+
+    @staticmethod
+    def _incoming_request_id(scope) -> str:
+        for key, value in scope.get("headers", []):
+            if key.lower() == REQUEST_ID_HEADER.lower().encode("latin-1"):
+                try:
+                    candidate = value.decode("latin-1").strip()
+                except UnicodeDecodeError:
+                    break
+                if REQUEST_ID_PATTERN.fullmatch(candidate):
+                    return candidate
+                break
+        return uuid.uuid4().hex
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        request_id = self._incoming_request_id(scope)
+        scope.setdefault("state", {})["request_id"] = request_id
+
+        async def send_with_security_headers(message):
+            if message["type"] == "http.response.start":
+                response_headers = MutableHeaders(scope=message)
+                for name, value in self.headers.items():
+                    response_headers[name] = value
+                response_headers[REQUEST_ID_HEADER] = request_id
+            await send(message)
+
+        await self.app(scope, receive, send_with_security_headers)
+
+
 app.add_middleware(RequestSizeLimitMiddleware, max_bytes=MAX_REQUEST_BYTES)
 
 
@@ -431,9 +483,10 @@ async def catch_unhandled(request: Request, call_next):
         return await call_next(request)
     except Exception:
         logger.exception(
-            "Unhandled error on %s %s",
+            "Unhandled error on %s %s [request_id=%s]",
             request.method,
-            request.url.path
+            request.url.path,
+            getattr(request.state, "request_id", "-"),
         )
         return JSONResponse(
             {"detail": "Internal server error"},
@@ -448,6 +501,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Registered last so it wraps CORS, error handling, and body-size rejection.
+app.add_middleware(RequestContextMiddleware)
 
 
 # ============================================================
@@ -1838,6 +1894,36 @@ def home():
 def health():
     return {
         "status": "ok"
+    }
+
+
+@app.get("/health/live")
+def health_live():
+    """Liveness probe: the process is up, independent of dependencies."""
+    return {"status": "ok"}
+
+
+@app.get("/health/ready")
+def health_ready():
+    """Readiness probe: confirm the database is reachable before taking traffic."""
+    try:
+        with SessionLocal() as db:
+            db.execute(text("SELECT 1"))
+    except Exception:
+        logger.exception("Readiness check failed")
+        raise HTTPException(status_code=503, detail="Service not ready")
+
+    pool_details = {}
+    pool = getattr(engine, "pool", None)
+    if hasattr(pool, "checkedout") and hasattr(pool, "size"):
+        pool_details = {
+            "checked_out": pool.checkedout(),
+            "size": pool.size(),
+        }
+    return {
+        "status": "ok",
+        "database": "ok",
+        "pool": pool_details,
     }
 
 
