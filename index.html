@@ -2843,6 +2843,20 @@ input:disabled, textarea:disabled, button:disabled { opacity: .55; cursor: not-a
     </div>
   </section>
 
+  <!-- Photos & Portraits -->
+  <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:0.95rem;color:var(--text);margin:14px 0 8px">Photos & Portraits</div>
+  <div class="settings-sec" id="photoEditor">
+    <div class="photo-editor-header">
+      <div class="photo-count" id="photoCount">0/4 photos</div>
+      <button class="btn-pill btn-primary" id="addPhotoBtn" type="button" onclick="openPhotoPicker()" style="padding:8px 14px;font-size:.8rem;">
+        <span>+</span> Add Photo
+      </button>
+    </div>
+    <div class="photo-grid" id="photoGrid" aria-label="Profile photos"></div>
+    <input type="file" id="photoFileInput" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="handlePhotoSelect(event)" aria-label="Select profile photo">
+    <div class="photo-editor-hint">JPG, PNG or WebP · Max 5 MB each · First photo is your primary</div>
+  </div>
+
   <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:0.95rem;color:var(--text);margin-bottom:8px">Appearance</div>
   <div class="settings-sec">
     <div class="srow" style="cursor:default">
@@ -3416,6 +3430,7 @@ function showTab(screenId, navId){
 
   if (screenId === 'sSettings'){
     updateAvatarUI();
+    loadProfilePhotos();
   }
 }
 
@@ -6092,6 +6107,168 @@ function updateAvatarUI(){
     memoryToggle.classList.toggle('on', !!AUTH.me.ai_memory_enabled);
     memoryToggle.setAttribute('aria-checked', String(!!AUTH.me.ai_memory_enabled));
   }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// PHOTO EDITOR
+// ═══════════════════════════════════════════════════════════════
+
+let photoUploadInProgress = false;
+
+async function loadProfilePhotos(){
+  if (!AUTH.token) return;
+  try {
+    const res = await api('/api/v1/profile/me/photos');
+    renderPhotoGrid(res.photos || []);
+  } catch(err){
+    console.warn('Failed to load profile photos:', err);
+  }
+}
+
+function renderPhotoGrid(photos){
+  const grid = document.getElementById('photoGrid');
+  const countEl = document.getElementById('photoCount');
+  const addBtn = document.getElementById('addPhotoBtn');
+  if (!grid) return;
+  
+  grid.innerHTML = '';
+  const count = photos.length;
+  if (countEl) countEl.textContent = count + '/4 photos';
+  if (addBtn) addBtn.disabled = count >= 4;
+  
+  if (count === 0){
+    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:24px;font-size:.85rem">No photos yet. Tap "Add Photo" to upload.</div>';
+    return;
+  }
+  
+  photos.forEach((photo, idx) => {
+    const item = document.createElement('div');
+    item.className = 'photo-item' + (photo.is_primary ? ' primary' : '');
+    item.dataset.photoId = photo.id;
+    item.innerHTML = 
+      '<img src="' + API_BASE + photo.photo_url + '" alt="Profile photo" loading="lazy">' +
+      (photo.is_primary ? '<span class="photo-primary-badge">Primary</span>' : '') +
+      '<div class="photo-actions">' +
+        (photo.is_primary ? '' : 
+          '<button class="photo-action-btn" type="button" onclick="setPrimaryPhoto(' + photo.id + ')" aria-label="Set as primary" title="Set as primary">✦</button>') +
+        '<button class="photo-action-btn delete" type="button" onclick="deletePhoto(' + photo.id + ')" aria-label="Delete photo" title="Delete">🗑️</button>' +
+      '</div>';
+    grid.appendChild(item);
+  });
+}
+
+function openPhotoPicker(){
+  const input = document.getElementById('photoFileInput');
+  if (input) input.click();
+}
+
+async function handlePhotoSelect(event){
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  
+  // Reset input value so same file can be selected again
+  event.target.value = '';
+  
+  // Validate file type
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)){
+    toast('❌ Only JPG, PNG and WebP images are allowed');
+    return;
+  }
+  
+  // Validate file size (5 MB)
+  if (file.size > 5 * 1024 * 1024){
+    toast('❌ Maximum file size is 5 MB');
+    return;
+  }
+  
+  // Check current photo count
+  const grid = document.getElementById('photoGrid');
+  const currentCount = grid ? grid.querySelectorAll('.photo-item').length : 0;
+  if (currentCount >= 4){
+    toast('❌ Maximum of 4 profile photos allowed');
+    return;
+  }
+  
+  // Create temporary preview item
+  const tempId = 'temp_' + Date.now();
+  const item = document.createElement('div');
+  item.className = 'photo-item uploading';
+  item.id = tempId;
+  item.innerHTML = '<img src="' + URL.createObjectURL(file) + '" alt="Uploading...">';
+  if (grid) grid.appendChild(item);
+  
+  const addBtn = document.getElementById('addPhotoBtn');
+  if (addBtn) addBtn.disabled = true;
+  
+  try {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    
+    const res = await api('/api/v1/profile/photos', {
+      method: 'POST',
+      isForm: true,
+      body: formData
+    });
+    
+    // Replace temp item with real photo
+    const tempItem = document.getElementById(tempId);
+    if (tempItem) tempItem.remove();
+    
+    // Reload photos to get updated list with correct order/primary
+    await loadProfilePhotos();
+    toast('✓ Photo uploaded');
+  } catch(err){
+    const tempItem = document.getElementById(tempId);
+    if (tempItem) tempItem.remove();
+    toast('❌ ' + err.message);
+  } finally {
+    if (addBtn) addBtn.disabled = false;
+  }
+}
+
+async function deletePhoto(photoId){
+  if (!confirm('Delete this photo?')) return;
+  
+  const item = document.querySelector('.photo-item[data-photo-id="' + photoId + '"]');
+  if (item) item.style.opacity = '0.5';
+  
+  try {
+    await api('/api/v1/profile/photos/' + photoId, { method: 'DELETE' });
+    await loadProfilePhotos();
+    toast('✓ Photo deleted');
+  } catch(err){
+    if (item) item.style.opacity = '1';
+    toast('❌ ' + err.message);
+  }
+}
+
+async function setPrimaryPhoto(photoId){
+  const item = document.querySelector('.photo-item[data-photo-id="' + photoId + '"]');
+  if (item) item.style.opacity = '0.7';
+  
+  try {
+    await api('/api/v1/profile/photos/' + photoId + '/primary', { method: 'PUT' });
+    await loadProfilePhotos();
+    toast('✦ Primary photo updated');
+  } catch(err){
+    if (item) item.style.opacity = '1';
+    toast('❌ ' + err.message);
+  }
+}
+
+// Call loadProfilePhotos when profile editor is shown
+function loadProfilePhotosIfVisible(){
+  const editor = document.getElementById('photoEditor');
+  if (editor && editor.offsetParent !== null && AUTH.token){
+    loadProfilePhotos();
+  }
+}
+
+// Observe when photo editor becomes visible
+const photoEditorObserver = new MutationObserver(() => loadProfilePhotosIfVisible());
+const photoEditorEl = document.getElementById('photoEditor');
+if (photoEditorEl){
+  photoEditorObserver.observe(photoEditorEl, { attributes: true, attributeFilter: ['style', 'class'] });
 }
 
 function setProfileSaveStatus(message, kind = ''){
