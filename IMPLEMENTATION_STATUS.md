@@ -185,7 +185,33 @@ Remaining issues carried into later phases:
 - Provider API keys, Gemini/Google credentials, and `ENABLE_HEAVY_AI` remain operator-managed; no real secret was read, printed, or committed.
 - No production database, deployment, or provider API was contacted.
 
-### Phases 6–9
+### Phase 6 — Security and performance audit
+
+Status: COMPLETE
+
+Files changed:
+- `app/main.py` — added a pure ASGI `RequestSizeLimitMiddleware` with a default 32 MiB body cap from `RAAHI_MAX_REQUEST_BYTES`; malformed, negative, declared-oversize, and streamed-oversize bodies now fail with HTTP 413 before routing or file parsing, while valid bodies are replayed intact to downstream handlers.
+- `app/database.py` — added bounded SQLAlchemy pooling for server databases via `RAAHI_DB_POOL_SIZE`, `RAAHI_DB_MAX_OVERFLOW`, and `RAAHI_DB_POOL_TIMEOUT`; SQLite test engines keep their existing pool behavior.
+- `render.yaml` — declared the three database-pool settings and the request-size cap as non-secret environment values.
+- `test_phase6_security_performance.py` — 10 new regression tests covering normal, declared-oversize, malformed-length, streamed-oversize, and replayed bodies; fail-closed integer settings; bounded server pools; SQLite pool exemption; and Render declarations.
+
+Functionality:
+- Request bodies are capped before FastAPI routing, JSON parsing, or multipart upload handling; the limit is large enough for the existing 25 MiB attachment and 10 MiB verification-evidence limits.
+- Database connection pools are bounded and pre-pinged, with malformed or non-positive settings failing closed at startup instead of silently applying unsafe values.
+- Heavy AI models remain unloaded at startup; no consent or verification behavior was changed.
+
+Tests:
+- New Phase 6 targeted suite with Render contract tests: 15 passed, 0 failed.
+- Full backend suite: 688 passed, 7 failed, 2 skipped, 76 subtests passed. The seven failures are the same pre-existing milestone3 verification-gating tests; no new failure was introduced.
+- Full DatingML V3 source suite: 465 passed, 1 skipped.
+- `python3 -m compileall` and `git diff --check` passed.
+
+Remaining issues carried into later phases:
+- Splitting the 6,389-line `app/main.py` into routers is deferred because it is a high-risk structural refactor and is not required for the security/performance fixes in this phase.
+- The seven pre-existing verification-gating tests remain unchanged for the established trust-badge product decision.
+- No production database, deployment, provider API, or Render setting was touched.
+
+### Phases 7–9
 
 Status: NOT STARTED
 
@@ -197,3 +223,4 @@ Status: NOT STARTED
 - Phase 3 removed the production auth bypass and runtime DDL, hardened OAuth redirects and one-time codes, and stabilized private evidence paths.
 - Phase 4 made verification fail-closed end to end, enforced the status vocabulary, recalculated trust flags from final decisions, fixed evidence cleanup on account deletion, and added regression coverage.
 - Phase 5 made heavy AI memory models lazy and opt-in, restored DatingML V3 functionality without weakening consent, preserved the v2.1.0 byte-level guards, and repaired stale lightweight SQLite fixtures.
+- Phase 6 capped request bodies, bounded database connection pools, declared the new safe limits in the Render blueprint, and added fail-closed regression coverage.
