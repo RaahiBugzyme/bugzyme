@@ -74,6 +74,28 @@ if len(SECRET_KEY) < 32:
 ALGORITHM = "HS256"
 TOKEN_TTL_HOURS = int(os.getenv("TOKEN_TTL_HOURS", "24"))
 
+
+def _env_positive_int(name: str, default: int, minimum: int = 1) -> int:
+    """Read a bounded integer setting, failing closed on malformed values."""
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = int(raw.strip())
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be an integer") from exc
+    if value < minimum:
+        raise RuntimeError(f"{name} must be >= {minimum}")
+    return value
+
+
+MAX_REQUEST_BYTES = _env_positive_int(
+    "RAAHI_MAX_REQUEST_BYTES",
+    32 * 1024 * 1024,
+    minimum=1024,
+)
+REQUEST_TOO_LARGE_DETAIL = "Request body exceeds the configured size limit"
+
 PRODUCTION_MODE = os.getenv("RAAHI_ENVIRONMENT", "development").strip().lower() == "production"
 
 def resolve_allowed_origins(production_mode: bool) -> list[str]:
@@ -336,6 +358,71 @@ app.mount(
     StaticFiles(directory=str(UPLOAD_PROFILES_DIR)),
     name="profile-uploads"
 )
+
+
+class RequestSizeLimitMiddleware:
+    """Buffered ASGI middleware that caps request bodies before routing."""
+
+    def __init__(self, app, max_bytes: int):
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def _reject(self, scope, receive, send) -> None:
+        response = JSONResponse(
+            {"detail": REQUEST_TOO_LARGE_DETAIL},
+            status_code=413,
+        )
+        await response(scope, receive, send)
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        declared = None
+        for key, value in scope.get("headers", []):
+            if key.lower() == b"content-length":
+                declared = value
+                break
+        if declared is not None:
+            try:
+                declared_bytes = int(declared)
+            except ValueError:
+                await self._reject(scope, receive, send)
+                return
+            if declared_bytes < 0 or declared_bytes > self.max_bytes:
+                await self._reject(scope, receive, send)
+                return
+
+        buffered = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            if message["type"] != "http.request":
+                continue
+            chunk = message.get("body", b"")
+            if len(buffered) + len(chunk) > self.max_bytes:
+                await self._reject(scope, receive, send)
+                return
+            buffered.extend(chunk)
+            if not message.get("more_body", False):
+                break
+
+        body = bytes(buffered)
+        replayed = False
+
+        async def replay_receive():
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay_receive, send)
+
+
+app.add_middleware(RequestSizeLimitMiddleware, max_bytes=MAX_REQUEST_BYTES)
 
 
 @app.middleware("http")

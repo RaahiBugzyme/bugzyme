@@ -20,6 +20,14 @@ services:
         sync: false
       - key: TOKEN_TTL_HOURS
         value: "24"
+      - key: RAAHI_MAX_REQUEST_BYTES
+        value: "33554432"
+      - key: RAAHI_DB_POOL_SIZE
+        value: "5"
+      - key: RAAHI_DB_MAX_OVERFLOW
+        value: "2"
+      - key: RAAHI_DB_POOL_TIMEOUT
+        value: "30"
       - key: RAAHI_ENVIRONMENT
         value: production
       - key: ALLOWED_ORIGINS

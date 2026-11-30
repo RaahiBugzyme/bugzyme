@@ -5,6 +5,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker, declarative_base
 from app.db_safety import validate_test_database_url
 
@@ -49,11 +50,46 @@ else:
 if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL is missing from the environment")
 
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True,
-    pool_recycle=300,
-)
+
+def _env_int(name: str, default: int, minimum: int = 1) -> int:
+    """Read a bounded integer setting, failing closed on malformed values."""
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = int(raw.strip())
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be an integer") from exc
+    if value < minimum:
+        raise RuntimeError(f"{name} must be >= {minimum}")
+    return value
+
+
+DB_POOL_SIZE = _env_int("RAAHI_DB_POOL_SIZE", 5)
+DB_MAX_OVERFLOW = _env_int("RAAHI_DB_MAX_OVERFLOW", 2, minimum=0)
+DB_POOL_TIMEOUT = _env_int("RAAHI_DB_POOL_TIMEOUT", 30)
+
+
+def create_database_engine(url: str):
+    """Create the application engine with bounded pooling for server databases."""
+    options = {
+        "pool_pre_ping": True,
+        "pool_recycle": 300,
+    }
+    try:
+        backend = make_url(url).get_backend_name()
+    except Exception:
+        backend = ""
+    if backend != "sqlite":
+        options.update(
+            pool_size=DB_POOL_SIZE,
+            max_overflow=DB_MAX_OVERFLOW,
+            pool_timeout=DB_POOL_TIMEOUT,
+        )
+    return create_engine(url, **options)
+
+
+engine = create_database_engine(DATABASE_URL)
 
 SessionLocal = sessionmaker(
     autocommit=False,
