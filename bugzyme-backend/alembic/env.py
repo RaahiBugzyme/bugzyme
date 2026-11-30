@@ -32,6 +32,9 @@ if config.config_file_name is not None:
 # the disposable migration path retains its existing exact target guard.
 local_dev_migration_url = os.environ.get("RAAHI_LOCAL_DEV_MIGRATION_URL")
 disposable_migration_url = os.environ.get("RAAHI_ALEMBIC_DATABASE_URL")
+disposable_expected_database = os.environ.get(
+    "RAAHI_ALEMBIC_DATABASE_NAME", "test_raahi_migration_fresh_disposable"
+)
 production_migration_url = os.environ.get("RAAHI_PRODUCTION_ALEMBIC_DATABASE_URL")
 production_opt_in = os.environ.get("RAAHI_PRODUCTION_MIGRATIONS")
 selected_targets = sum(bool(value) for value in (
@@ -73,9 +76,9 @@ elif local_dev_migration:
 else:
     validated_migration_url = validate_phase3b_database_url(
         disposable_migration_url,
-        expected_database="test_raahi_migration_fresh_disposable",
+        expected_database=disposable_expected_database,
     )
-    expected_database = "test_raahi_migration_fresh_disposable"
+    expected_database = disposable_expected_database
 os.environ.pop("RAAHI_TEST_MODE", None)
 os.environ["DATABASE_URL"] = validated_migration_url.render_as_string(hide_password=False)
 config.set_main_option(

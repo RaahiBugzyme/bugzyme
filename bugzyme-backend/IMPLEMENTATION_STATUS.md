@@ -63,7 +63,34 @@ Remaining issues carried into later phases:
 - Exact Neon host/database/role identity and Render secret values remain operator-managed and were not read or written.
 - Render dashboard Auto Deploy still requires an operator check before cutover; the new blueprint declares `autoDeploy: false`.
 
-### Phases 2–9
+### Phase 2 — Authoritative Alembic chain and migration safety
+
+Status: COMPLETE
+
+Files changed:
+- `alembic/versions/f4a7c1e9d2b8_align_dating_domain_constraints.py` — new forward migration adding the eight missing dated-domain indexes and the named `uq_user_profile` unique constraint; refuses to create the constraint if duplicate `user_id` values exist.
+- `alembic/env.py` — accepts an explicit `RAAHI_ALEMBIC_DATABASE_NAME` for the second allowlisted disposable migration database while keeping production opt-in and exact-identity guards.
+- `test_migration_chain.py` — extended the existing graph tests to the new head, added file/graph parity and environment-guard tests, and made the opt-in disposable integration test assert schema parity with `alembic check`.
+- `ALEMBIC_BASELINE_RECONCILIATION.md` — updated migration head, disposable target variables, Neon/Supabase wording, and provider-neutral backup guidance.
+- `.env.example` — documents the disposable migration database-name variable.
+
+Functionality:
+- The Alembic chain remains authoritative with one head, `f4a7c1e9d2b8`; no A-tree migration was transplanted.
+- Application startup remains DDL-free; all schema objects now come from reviewed migrations.
+- No production database was accessed and no migration was applied outside local disposable databases.
+
+Tests:
+- Targeted migration/config/safety tests with the opt-in disposable integration test: 52 passed, 0 failed (75 subtests passed).
+- `alembic upgrade head` succeeded from empty schema on both `test_raahi_migration_fresh_disposable` and `test_raahi_migration_existing_disposable`.
+- `alembic check` reports `No new upgrade operations detected` on both disposable databases.
+- Full backend suite: 638 passed, 20 failed, 2 skipped. All 20 failures are the same pre-existing failures from the baseline comparison.
+
+Remaining issues carried into later phases:
+- The same 20 pre-existing failures remain in AI fixture setup, DatingML manifest drift, and verification-gated dating tests.
+- Production migration identity values, backups, and operator authorization remain explicit prerequisites; no production command was run.
+- Render dashboard Auto Deploy still requires an operator check before cutover.
+
+### Phases 3–9
 
 Status: NOT STARTED
 
@@ -71,3 +98,4 @@ Status: NOT STARTED
 
 - Phase 0 recorded the baseline and repository verification.
 - Phase 1 hardened configuration, verification fail-closed behavior, startup safety, database URL handling, dependency declarations, and the Render blueprint.
+- Phase 2 aligned the Alembic chain with ORM metadata and extended migration target/safety testing.

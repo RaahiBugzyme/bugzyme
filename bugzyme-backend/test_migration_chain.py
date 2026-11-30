@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import re
 import unittest
 
 from alembic import command
@@ -31,6 +32,7 @@ EXPECTED_PARENTS = {
     "ca7f31d2b904": ("8e31a47c9d20", "93b7e4c18a62"),
     "b1e2c3d4f5a6": "ca7f31d2b904",
     "c2f3a4e5b6c7": "b1e2c3d4f5a6",
+    "f4a7c1e9d2b8": "c2f3a4e5b6c7",
 }
 
 
@@ -41,7 +43,7 @@ class MigrationChainStructureTests(unittest.TestCase):
         revisions = {revision.revision: revision for revision in script.walk_revisions()}
 
         self.assertEqual(set(revisions), set(EXPECTED_PARENTS))
-        self.assertEqual(script.get_heads(), ["c2f3a4e5b6c7"])
+        self.assertEqual(script.get_heads(), ["f4a7c1e9d2b8"])
         self.assertEqual(script.get_base(), "0ab4c9d72e61")
         for revision_id, expected_parent in EXPECTED_PARENTS.items():
             with self.subTest(revision=revision_id):
@@ -60,6 +62,34 @@ class MigrationChainStructureTests(unittest.TestCase):
         self.assertLess(extension_step, table_step)
         self.assertIn('sa.Column("embedding", Vector(384)', source)
 
+    def test_every_migration_file_is_part_of_the_script_graph(self):
+        config = Config(str(BACKEND_ROOT / "alembic.ini"))
+        script = ScriptDirectory.from_config(config)
+        graph_ids = {
+            revision.revision for revision in script.walk_revisions()
+        }
+        file_ids = set()
+        pattern = re.compile(
+            r"^revision(?:\s*:[^=]+)?\s*=\s*[\"']([^\"']+)[\"']", re.MULTILINE
+        )
+
+        for path in (BACKEND_ROOT / "alembic" / "versions").glob("*.py"):
+            match = pattern.search(path.read_text(encoding="utf-8"))
+            self.assertIsNotNone(match, f"Migration file without revision id: {path.name}")
+            file_ids.add(match.group(1))
+
+        self.assertEqual(file_ids, graph_ids)
+
+    def test_alembic_environment_requires_explicit_target_and_opt_in(self):
+        source = (BACKEND_ROOT / "alembic" / "env.py").read_text(encoding="utf-8")
+        self.assertIn("RAAHI_ALEMBIC_DATABASE_URL", source)
+        self.assertIn("RAAHI_ALEMBIC_DATABASE_NAME", source)
+        self.assertIn("RAAHI_PRODUCTION_ALEMBIC_DATABASE_URL", source)
+        self.assertIn("RAAHI_PRODUCTION_MIGRATIONS", source)
+        self.assertIn("validate_production_database_url", source)
+        self.assertIn("validate_phase3b_database_url", source)
+        self.assertNotIn('os.environ.get("DATABASE_URL")', source)
+
 
 class DisposableMigrationIntegrationTests(unittest.TestCase):
     @unittest.skipUnless(
@@ -67,9 +97,12 @@ class DisposableMigrationIntegrationTests(unittest.TestCase):
         "set the explicit integration flag to run against an empty approved disposable database",
     )
     def test_full_upgrade_head_on_empty_approved_disposable_database(self):
+        expected_database = os.environ.get(
+            "RAAHI_ALEMBIC_DATABASE_NAME", "test_raahi_migration_fresh_disposable"
+        )
         target = validate_phase3b_database_url(
             os.environ.get("RAAHI_ALEMBIC_DATABASE_URL"),
-            expected_database="test_raahi_migration_fresh_disposable",
+            expected_database=expected_database,
         )
         engine = create_engine(target, pool_pre_ping=True)
         try:
@@ -93,7 +126,7 @@ class DisposableMigrationIntegrationTests(unittest.TestCase):
                 revision = connection.execute(text(
                     "SELECT version_num FROM public.alembic_version"
                 )).scalar_one()
-                self.assertEqual(revision, "ca7f31d2b904")
+                self.assertEqual(revision, "f4a7c1e9d2b8")
                 self.assertTrue(connection.execute(text(
                     "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector')"
                 )).scalar_one())
@@ -109,6 +142,10 @@ class DisposableMigrationIntegrationTests(unittest.TestCase):
                 )
         finally:
             engine.dispose()
+
+        # The migrated schema must match the ORM metadata exactly. Application
+        # startup no longer creates missing tables, indexes, or constraints.
+        command.check(Config(str(BACKEND_ROOT / "alembic.ini")))
 
 
 if __name__ == "__main__":
