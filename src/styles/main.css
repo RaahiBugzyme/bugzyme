@@ -118,16 +118,16 @@ button { -webkit-appearance: none; appearance: none; }
 .app-shell { min-height: 100vh; min-height: 100svh; background: var(--bg-deep); }
 
 html[data-color-scheme="light"] {
-  --bd: #f7f8fc;
-  --bg-deep: #f7f8fc;
-  --bg-mid: #eef1f8;
-  --white: #111827;
-  --text-muted: rgba(17, 24, 39, 0.62);
-  --cbg: rgba(168, 85, 247, 0.08);
-  --cbr: rgba(168, 85, 247, 0.22);
-  --btn-glass: rgba(0, 0, 0, 0.05);
-  --btn-border: rgba(0, 0, 0, 0.12);
-  color-scheme: light;
+  --bd: #1a1030;
+  --bg-deep: #1a1030;
+  --bg-mid: #241440;
+  --white: #ffffff;
+  --text-muted: rgba(255, 255, 255, 0.72);
+  --cbg: rgba(168, 85, 247, 0.12);
+  --cbr: rgba(168, 85, 247, 0.3);
+  --btn-glass: rgba(255, 255, 255, 0.08);
+  --btn-border: rgba(255, 255, 255, 0.16);
+  color-scheme: dark;
 }
 
 html[data-color-scheme="light"] body,
@@ -270,7 +270,7 @@ html[data-color-scheme="light"] .app-shell {
   padding: 8px 20px;
   border-radius: 40px;
   background: linear-gradient(135deg, #f4527a, #a855f7);
-  color: white;
+  color: var(--white);
   font-family: 'Nunito', sans-serif;
   font-size: .78rem;
   font-weight: 700;
@@ -301,7 +301,7 @@ html[data-color-scheme="light"] .app-shell {
 .btn:focus-visible, .dev-toggle:focus-visible, .modal input:focus-visible { outline: 2px solid #f5c842; outline-offset: 3px; }
 .btn-primary {
   background: linear-gradient(135deg, var(--es) 0%, var(--ep) 100%);
-  color: white;
+  color: var(--white);
   box-shadow: 0 6px 32px var(--glow), 0 2px 8px rgba(0,0,0,.3);
   animation: btn-glow 2.5s ease-in-out infinite;
 }
@@ -382,7 +382,7 @@ html[data-color-scheme="light"] .app-shell {
   border-radius: 14px;
   outline: none;
   background: rgba(255,255,255,.07);
-  color: white;
+  color: var(--white);
   font-family: 'Pacifico', cursive;
   font-size: 1.4rem;
   text-align: center;
