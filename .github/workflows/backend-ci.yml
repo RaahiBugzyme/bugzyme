@@ -1,0 +1,95 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [backend]
+  pull_request:
+    branches: [backend]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: raahi_ci_user
+          POSTGRES_PASSWORD: raahi_ci_password
+          POSTGRES_DB: raahi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql+psycopg2://raahi_ci_user:raahi_ci_password@localhost:5432/raahi_ci_app
+      TEST_DATABASE_URL: postgresql+psycopg2://raahi_ci_user:raahi_ci_password@localhost:5432/raahi_test
+      SECRET_KEY: ci-only-secret-key-at-least-32-characters
+      RAAHI_ENVIRONMENT: development
+      ALLOWED_ORIGINS: http://localhost:5173
+      FRONTEND_URL: http://localhost:5173
+      RAAHI_VERIFICATION_REVIEWER_IDS: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13.5"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Create separate application-identity database
+        env:
+          PGPASSWORD: raahi_ci_password
+        run: psql -h localhost -U raahi_ci_user -d raahi_test -c "CREATE DATABASE raahi_ci_app;"
+
+      - name: Generate disposable verification encryption key
+        run: |
+          KEY="$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
+          echo "RAAHI_VERIFICATION_FERNET_KEY=$KEY" >> "$GITHUB_ENV"
+
+      - name: Compile check
+        run: python -m compileall -q app ml/dating_ml_model legacy_tests
+
+      - name: Deterministic backend regression suite
+        run: >-
+          python -m pytest -q
+          test_environment_hardening.py
+          test_render_config.py
+          test_verification_storage.py
+          test_database_safety.py
+          test_migration_chain.py
+          test_auth_hardening.py
+          test_verification_workflow_hardening.py
+          test_ai_memory_lazy_loading.py
+          test_phase6_security_performance.py
+          test_phase7_e2e_contract.py
+          test_backend_hardening.py
+
+      - name: DatingML V3 source suite
+        run: python -m pytest -q ml/dating_ml_model/tests
+
+      - name: Startup and heavy-AI import check
+        run: |
+          python - <<'PY'
+          import sys
+          import app.main as main
+          assert main.MAX_REQUEST_BYTES == 33554432
+          assert "sentence_transformers" not in sys.modules
+          assert "torch" not in sys.modules
+          print("startup import OK")
+          PY
+
+      - name: Shared contract identity check
+        run: |
+          git fetch origin frontend --depth=1
+          diff -u contracts/frontend_backend_contract.json \
+            <(git show FETCH_HEAD:contracts/frontend_backend_contract.json)
