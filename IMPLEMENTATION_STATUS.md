@@ -237,9 +237,65 @@ Remaining issues carried into later phases:
 - The seven pre-existing verification-gating tests remain unchanged for the established trust-badge product decision.
 - No production database, deployment, provider API, or Render setting was touched.
 
-### Phases 8–9
+### Phase 8 — Deployment configuration verification
 
-Status: NOT STARTED
+Status: COMPLETE
+
+Files changed:
+- `render.yaml` — backend web service now tracks `branch: backend` with `rootDir: .`; frontend static site now tracks `branch: frontend` with `rootDir: .`. Manual deployment (`autoDeploy: false`), operator-only migrations, health check, secret injection, and existing public URLs are unchanged.
+- `test_render_config.py` — added a regression test asserting both separated branch/rootDir pairs, root-level start and build commands, `dist` publish path, manual deploy, and no automatic Alembic execution.
+- `frontend/package.json` and `frontend/tests/phase8DeploymentConfig.test.ts` — new frontend tests for the Vercel-style SPA rewrite, production build/test scripts, and the contracted `VITE_API_BASE_URL` / `VITE_ENABLE_DEMO_MODE` environment variables.
+
+Functionality:
+- The committed deployment blueprint now matches the actual repository layout after the frontend/backend split; neither branch contains the other's source tree.
+- No Render dashboard setting, secret value, production URL, or deployment was changed. Only the in-repo blueprint file was corrected and tested.
+- The frontend remains a static SPA with a catch-all rewrite to `index.html`; the backend remains a manually deployed Python web service with `/health` and no startup DDL or migrations.
+
+Tests:
+- Backend deployment/contract targeted suite: 10 passed, 0 failed.
+- Frontend deployment targeted suite: 3 passed, 0 failed.
+- `npm ci`: 0 vulnerabilities.
+
+Remaining issues carried into later phases:
+- Render dashboard Auto Deploy and the actual branch/root directory configured in the Render UI remain operator-verified items; this phase only verifies and corrects the repository blueprint.
+- No production database, deployment, or provider API was touched.
+
+### Phase 9 — Final regression testing and documentation
+
+Status: COMPLETE
+
+Verification performed across both independent branches:
+- Full backend suite: 693 passed, 7 failed, 2 skipped, 76 subtests passed. The seven failures are the same pre-existing milestone3 verification-gating tests; no new failure was introduced.
+- Full DatingML V3 source suite: 465 passed, 1 skipped.
+- Full frontend suite: 160 passed, 0 failed; `npm run build` passed; `npm ci` reported 0 vulnerabilities.
+- Backend import check: `app.main` imports successfully; request limit is 33,554,432 bytes; pool settings are 5 / 2 / 30; `sentence_transformers` and `torch` are not loaded at startup.
+- `python3 -m compileall` passed for `app`, `ml/dating_ml_model`, `legacy_tests`, and the new Phase 6/7 backend test modules.
+- Shared Phase 7 contract file is byte-identical on `backend` and `frontend`.
+- Cross-contamination scan: no frontend markers on `backend`, no backend markers on `frontend` (the shared `contracts/` manifest is intentional).
+- Secret scan: no API keys, tokens, or private keys in either branch tip.
+- `git diff --check` clean on both branches.
+- Remote tree hashes match the verified local trees for both pushed branches.
+
+Remaining issues carried into later phases:
+- BUG-004, the 6,389-line `app/main.py` router split, remains deliberately deferred as a high-risk structural refactor.
+- The seven pre-existing verification-gating tests remain unchanged for the established trust-badge product decision.
+- Production secrets, Neon identity, Render dashboard settings, migrations, and deployments remain operator-managed; none were accessed or changed.
+
+## Final Phase 1–9 summary
+
+| Phase | Focus | Outcome |
+|---|---|---|
+| 1 | Foundation hardening | Dependencies pinned; secrets/config externalized; verification fail-closed; manual-deploy blueprint added |
+| 2 | Alembic/migration safety | Single authoritative head `f4a7c1e9d2b8`; indexes/constraint aligned; disposable migration guards verified |
+| 3 | Auth/OTP/verification hardening | Mock bypass and runtime DDL removed; OAuth redirects allowlisted; one-time codes row-locked; evidence paths stabilized |
+| 4 | Verification workflow | Exact status vocabulary enforced; trust flags derived from final decisions; evidence deleted on account deletion |
+| 5 | AI and DatingML | Heavy models lazy/opt-in; DatingML V3 restored with consent and append-only guards intact |
+| 6 | Security/performance | 32 MiB request cap; bounded DB pools; fail-closed settings; regression tests |
+| 7 | End-to-end integration | Shared 43-path contract; OpenAPI/WebSocket/wrapper tests on both branches |
+| 8 | Deployment configuration | Blueprint aligned to `backend`/`frontend` branches at root; SPA rewrite and env names verified |
+| 9 | Final regression/docs | Full backend, DatingML, and frontend suites verified; integrity scans clean; phases documented |
+
+Overall: Phases 1–9 are complete on the separated `backend` and `frontend` branches, with `main` untouched. The only intentional carry-forward items are the deferred `main.py` router split, the seven known verification-gating test expectations, and operator-managed production configuration.
 
 ## Change log
 
@@ -251,3 +307,5 @@ Status: NOT STARTED
 - Phase 5 made heavy AI memory models lazy and opt-in, restored DatingML V3 functionality without weakening consent, preserved the v2.1.0 byte-level guards, and repaired stale lightweight SQLite fixtures.
 - Phase 6 capped request bodies, bounded database connection pools, declared the new safe limits in the Render blueprint, and added fail-closed regression coverage.
 - Phase 7 added a shared frontend/backend API contract with end-to-end route, wrapper, auth-boundary, and OpenAPI verification on both independent branches.
+- Phase 8 aligned the Render blueprint with the separated branches and added deployment config regression tests on both sides.
+- Phase 9 completed final regression testing, integrity scans, and the Phase 1–9 documentation summary.
