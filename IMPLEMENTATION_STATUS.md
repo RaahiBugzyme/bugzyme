@@ -281,6 +281,36 @@ Remaining issues carried into later phases:
 - The seven pre-existing verification-gating tests remain unchanged for the established trust-badge product decision.
 - Production secrets, Neon identity, Render dashboard settings, migrations, and deployments remain operator-managed; none were accessed or changed.
 
+### Post-Phase 9 hardening — runtime and CI
+
+Status: COMPLETE
+
+Files changed:
+- `app/main.py` — added `RequestContextMiddleware` as the outermost HTTP middleware. It validates or generates an `X-Request-ID`, exposes it on `request.state` for logs, and adds baseline security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, Content-Security-Policy, HSTS) to **every** HTTP response, including CORS, 413, and error responses. The existing `/health` contract is unchanged.
+- `app/main.py` — added `/health/live` (dependency-free liveness) and `/health/ready` (database reachability plus pool counts, returning 503 on failure). Unhandled-error logs now include the request ID.
+- `test_backend_hardening.py` — 8 new regression tests for headers, request-ID echo/validation, route state, liveness, readiness success/failure, and headers on body-size rejection.
+- `.github/workflows/backend-ci.yml` and `.github/workflows/frontend-ci.yml` — branch-scoped CI. Backend CI uses an isolated PostgreSQL service, generated disposable Fernet key, compile check, deterministic regression suites, DatingML source suite, startup import check, and cross-branch contract-identity check. Frontend CI runs `npm ci`, build, tests, and the same contract-identity check.
+- `render.yaml` health check remains `/health` so deployment probing stays compatible with the existing contract; `/health/ready` is available for deeper monitoring.
+
+Functionality:
+- Operators can distinguish "process is up" from "database is ready" and correlate any response or error log with a request ID.
+- Browsers receive baseline hardening headers on all API responses without changing any route behavior or gating.
+- CI fails on regressions in the deterministic backend suites, DatingML suite, frontend build/tests, or contract drift between branches.
+- The full provider-dependent test suite is intentionally not used in CI because it requires operator secrets; it remains the local release checklist.
+
+Tests:
+- New backend hardening targeted suite with Phase 6/7/render suites: 28 passed, 0 failed.
+- Clean-environment CI simulation (no provider secrets): 88 passed, 1 skipped, 19 subtests passed.
+- Full backend suite after changes: 701 passed, 7 failed, 2 skipped, 76 subtests passed. The seven failures remain the known milestone3 verification-gating tests; no new failure was introduced.
+- DatingML V3 source suite: 465 passed, 1 skipped.
+- Full frontend suite: 160 passed, 0 failed; build passed; `npm ci` reported 0 vulnerabilities.
+- Both workflow YAML files parse successfully.
+
+Remaining items:
+- S3/R2-backed persistent storage for attachments, profile photos, and verification evidence is still an operator/architecture decision.
+- Global per-IP abuse throttling and error tracking (e.g. Sentry) are still not implemented.
+- The seven verification-gating test expectations and the `app/main.py` router split remain intentionally deferred.
+
 ## Final Phase 1–9 summary
 
 | Phase | Focus | Outcome |
@@ -309,3 +339,4 @@ Overall: Phases 1–9 are complete on the separated `backend` and `frontend` bra
 - Phase 7 added a shared frontend/backend API contract with end-to-end route, wrapper, auth-boundary, and OpenAPI verification on both independent branches.
 - Phase 8 aligned the Render blueprint with the separated branches and added deployment config regression tests on both sides.
 - Phase 9 completed final regression testing, integrity scans, and the Phase 1–9 documentation summary.
+- Post-Phase 9 hardening added request correlation IDs, baseline security headers, live/ready probes, and branch-scoped CI pipelines.
