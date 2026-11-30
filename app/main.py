@@ -4559,7 +4559,7 @@ async def upload_face_verification(
     if len(content) > 10 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Maximum file size is 10 MB")
 
-    # Save file
+    # Save file (encrypted)
     upload_dir = "uploads/verification"
     os.makedirs(upload_dir, exist_ok=True)
 
@@ -4570,7 +4570,13 @@ async def upload_face_verification(
     try:
         with open(file_path, "wb") as f:
             f.write(content)
+        # Encrypt the file for secure storage
+        from app.verification_service import save_encrypted_verification_file
+        encrypted_path = save_encrypted_verification_file(Path(file_path))
+        file_path = str(encrypted_path)
     except Exception:
+        if os.path.exists(file_path):
+            os.remove(file_path)
         raise HTTPException(status_code=500, detail="Failed to save file")
 
     # Create verification record with PROCESSING status
@@ -4581,6 +4587,7 @@ async def upload_face_verification(
         reviewed_at=None,
         attempt_count=1,
         created_at=utcnow(),
+        file_path=file_path,
     )
     db.add(rec)
 
@@ -4690,7 +4697,7 @@ async def upload_id_verification(
     if len(content) > 10 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Maximum file size is 10 MB")
 
-    # Save file
+    # Save file (encrypted)
     upload_dir = "uploads/verification"
     os.makedirs(upload_dir, exist_ok=True)
 
@@ -4706,7 +4713,13 @@ async def upload_id_verification(
     try:
         with open(file_path, "wb") as f:
             f.write(content)
+        # Encrypt the file for secure storage
+        from app.verification_service import save_encrypted_verification_file
+        encrypted_path = save_encrypted_verification_file(Path(file_path))
+        file_path = str(encrypted_path)
     except Exception:
+        if os.path.exists(file_path):
+            os.remove(file_path)
         raise HTTPException(status_code=500, detail="Failed to save file")
 
     # Find user's face verification file for face matching
@@ -4748,6 +4761,7 @@ async def upload_id_verification(
         reviewed_at=None,
         attempt_count=1,
         created_at=utcnow(),
+        file_path=file_path,
     )
     db.add(rec)
 
@@ -4959,12 +4973,15 @@ async def get_verification_evidence(
     """Download evidence for a pending verification request."""
     from app.models import VerificationRecord
     import os
+    from pathlib import Path
+    from app.verification_service import read_encrypted_verification_file
+    from fastapi.responses import Response
 
     record = (
         db.query(VerificationRecord)
         .filter(
             VerificationRecord.id == verification_id,
-            VerificationRecord.status == "pending",
+            VerificationRecord.status.in_(["pending", "pending_review"]),
         )
         .first()
     )
@@ -4975,11 +4992,46 @@ async def get_verification_evidence(
     if record.user_id == reviewer.id:
         raise HTTPException(status_code=404, detail="Pending verification evidence not found")
 
-    # For our simple implementation, evidence is stored as a file in uploads/verification/
-    # The filename pattern is: face_{user_id}_{uuid}.ext or id_{type}_{user_id}_{uuid}.ext
-    # We don't have a separate evidence_key in our model, so we'll reconstruct the filename
-    # This is a simplified version - in production you'd store the file path in the record
-    raise HTTPException(status_code=404, detail="Evidence file path not stored in record")
+    if not record.file_path:
+        raise HTTPException(status_code=404, detail="Evidence file not found")
+
+    file_path = Path(record.file_path)
+    if not file_path.exists():
+        raise HTTPException(status_code=404, detail="Evidence file not found")
+
+    # Decrypt and return file
+    try:
+        if file_path.suffix == '.enc':
+            decrypted_content = read_encrypted_verification_file(file_path)
+            # Determine original MIME type from filename
+            original_name = file_path.name.replace('.enc', '')
+            ext = Path(original_name).suffix.lower()
+            mime_map = {
+                '.jpg': 'image/jpeg',
+                '.jpeg': 'image/jpeg',
+                '.png': 'image/png',
+                '.webp': 'image/webp',
+                '.pdf': 'application/pdf',
+            }
+            media_type = mime_map.get(ext, 'application/octet-stream')
+            return Response(content=decrypted_content, media_type=media_type)
+        else:
+            # Fallback for unencrypted files
+            with open(file_path, 'rb') as f:
+                content = f.read()
+            ext = file_path.suffix.lower()
+            mime_map = {
+                '.jpg': 'image/jpeg',
+                '.jpeg': 'image/jpeg',
+                '.png': 'image/png',
+                '.webp': 'image/webp',
+                '.pdf': 'application/pdf',
+            }
+            media_type = mime_map.get(ext, 'application/octet-stream')
+            return Response(content=content, media_type=media_type)
+    except Exception as e:
+        logger.error(f"Failed to serve evidence file: {e}")
+        raise HTTPException(status_code=500, detail="Failed to serve evidence file")
 
 
 @app.post("/api/v1/reviewer/verifications/{verification_id}/decision")

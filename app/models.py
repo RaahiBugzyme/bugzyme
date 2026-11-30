@@ -686,6 +686,7 @@ class VerificationRecord(Base):
     reviewed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
     attempt_count = Column(Integer, nullable=False, default=0)
+    file_path = Column(String(500), nullable=True)           # Encrypted file storage path
 
 
 # -----------------------------------------------------------------

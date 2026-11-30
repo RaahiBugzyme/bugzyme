@@ -16,8 +16,60 @@ from pathlib import Path
 
 import magic
 from PIL import Image
+from cryptography.fernet import Fernet
 
 logger = logging.getLogger(__name__)
+
+
+# Encryption for secure ID document storage
+_verification_fernet: Optional[Fernet] = None
+
+
+def get_verification_fernet() -> Fernet:
+    """Get or create Fernet instance for encrypting verification files."""
+    global _verification_fernet
+    if _verification_fernet is None:
+        key_file = Path("storage/verification_key")
+        if key_file.exists():
+            key = key_file.read_bytes()
+        else:
+            key = Fernet.generate_key()
+            key_file.parent.mkdir(parents=True, exist_ok=True)
+            key_file.write_bytes(key)
+            # Set restrictive permissions
+            os.chmod(key_file, 0o600)
+        _verification_fernet = Fernet(key)
+    return _verification_fernet
+
+
+def encrypt_verification_file(file_path: Path) -> bytes:
+    """Encrypt a verification file for secure storage."""
+    fernet = get_verification_fernet()
+    content = file_path.read_bytes()
+    return fernet.encrypt(content)
+
+
+def decrypt_verification_file(encrypted_content: bytes) -> bytes:
+    """Decrypt a verification file for processing."""
+    fernet = get_verification_fernet()
+    return fernet.decrypt(encrypted_content)
+
+
+def save_encrypted_verification_file(file_path: Path) -> Path:
+    """Encrypt and save a verification file, return encrypted file path."""
+    encrypted_content = encrypt_verification_file(file_path)
+    encrypted_path = file_path.with_suffix(file_path.suffix + '.enc')
+    encrypted_path.write_bytes(encrypted_content)
+    os.chmod(encrypted_path, 0o600)
+    # Remove original unencrypted file
+    file_path.unlink(missing_ok=True)
+    return encrypted_path
+
+
+def read_encrypted_verification_file(encrypted_path: Path) -> bytes:
+    """Read and decrypt a verification file for processing."""
+    encrypted_content = encrypted_path.read_bytes()
+    return decrypt_verification_file(encrypted_content)
 
 
 class VerificationStatus(str, Enum):
@@ -511,6 +563,17 @@ class VerificationOrchestrator:
         self.fraud_detector = FraudDetector()
         self.external_provider = ExternalVerificationProvider()
 
+    def _prepare_file_for_processing(self, file_path: Path) -> Path:
+        """Decrypt file if it's encrypted (.enc extension), return path to processable file."""
+        if file_path.suffix == '.enc':
+            # Decrypt to a temporary file for processing
+            import tempfile
+            decrypted_content = read_encrypted_verification_file(file_path)
+            temp_file = Path(tempfile.mktemp(suffix=file_path.suffix.replace('.enc', '')))
+            temp_file.write_bytes(decrypted_content)
+            return temp_file
+        return file_path
+
     def process_id_verification(
         self,
         id_file_path: Path,
@@ -519,65 +582,82 @@ class VerificationOrchestrator:
     ) -> VerificationResult:
         """Process ID document verification through the full pipeline."""
         import time
+        import tempfile
         start_time = time.time()
 
-        # Step 1: Validate file
-        validation = self.validator.validate_file(id_file_path)
-        if not validation["valid"]:
-            return VerificationResult(
-                status=VerificationStatus.FAILED,
-                confidence_score=0.0,
-                extracted_data={},
-                fraud_signals=["file_validation_failed"],
-                processing_time_ms=int((time.time() - start_time) * 1000),
-                error_message="; ".join(validation["errors"]),
+        # Step 0: Decrypt file if encrypted
+        temp_files = []
+        try:
+            id_file_path = self._prepare_file_for_processing(id_file_path)
+            if selfie_file_path and selfie_file_path.exists():
+                selfie_file_path = self._prepare_file_for_processing(selfie_file_path)
+                # Track temp files for cleanup
+                if selfie_file_path.suffix != '.enc':
+                    temp_files.append(selfie_file_path)
+            if id_file_path.suffix != '.enc':
+                temp_files.append(id_file_path)
+
+            # Step 1: Validate file
+            validation = self.validator.validate_file(id_file_path)
+            if not validation["valid"]:
+                return VerificationResult(
+                    status=VerificationStatus.FAILED,
+                    confidence_score=0.0,
+                    extracted_data={},
+                    fraud_signals=["file_validation_failed"],
+                    processing_time_ms=int((time.time() - start_time) * 1000),
+                    error_message="; ".join(validation["errors"]),
+                )
+
+            # Step 2: Classify document
+            doc_type = self.classifier.classify(id_file_path)
+
+            # Step 3: Extract data via OCR
+            extracted_data = self.ocr.extract_structured_data(id_file_path, doc_type)
+            extracted_data["document_classification"] = doc_type.value
+            extracted_data["validation"] = validation
+
+            # Step 4: Face matching if selfie provided
+            face_result = None
+            if selfie_file_path and selfie_file_path.exists():
+                face_result = self.face_verifier.compare_faces(selfie_file_path, id_file_path)
+                extracted_data["face_match"] = {
+                    "is_match": face_result.is_match,
+                    "confidence": face_result.confidence,
+                    "face_in_selfie": face_result.face_detected_in_selfie,
+                    "face_in_id": face_result.face_detected_in_id,
+                }
+
+            # Step 5: Fraud detection
+            fraud_signals = self.fraud_detector.analyze(id_file_path, extracted_data, face_result)
+            extracted_data["fraud_signals"] = fraud_signals
+
+            # Step 6: Determine status based on results
+            status, confidence = self._determine_status(
+                validation, extracted_data, face_result, fraud_signals
             )
 
-        # Step 2: Classify document
-        doc_type = self.classifier.classify(id_file_path)
+            # Step 7: External provider check if configured
+            if self.external_provider.is_configured() and status != VerificationStatus.FAILED:
+                # In production, this would be async
+                ext_result = self.external_provider.verify_document(id_file_path, doc_type, selfie_file_path)
+                if ext_result.provider_response:
+                    extracted_data["external_provider"] = ext_result.provider_response
+                # External provider result would override or supplement our decision
 
-        # Step 3: Extract data via OCR
-        extracted_data = self.ocr.extract_structured_data(id_file_path, doc_type)
-        extracted_data["document_classification"] = doc_type.value
-        extracted_data["validation"] = validation
+            processing_time = int((time.time() - start_time) * 1000)
 
-        # Step 4: Face matching if selfie provided
-        face_result = None
-        if selfie_file_path and selfie_file_path.exists():
-            face_result = self.face_verifier.compare_faces(selfie_file_path, id_file_path)
-            extracted_data["face_match"] = {
-                "is_match": face_result.is_match,
-                "confidence": face_result.confidence,
-                "face_in_selfie": face_result.face_detected_in_selfie,
-                "face_in_id": face_result.face_detected_in_id,
-            }
-
-        # Step 5: Fraud detection
-        fraud_signals = self.fraud_detector.analyze(id_file_path, extracted_data, face_result)
-        extracted_data["fraud_signals"] = fraud_signals
-
-        # Step 6: Determine status based on results
-        status, confidence = self._determine_status(
-            validation, extracted_data, face_result, fraud_signals
-        )
-
-        # Step 7: External provider check if configured
-        if self.external_provider.is_configured() and status != VerificationStatus.FAILED:
-            # In production, this would be async
-            ext_result = self.external_provider.verify_document(id_file_path, doc_type, selfie_file_path)
-            if ext_result.provider_response:
-                extracted_data["external_provider"] = ext_result.provider_response
-            # External provider result would override or supplement our decision
-
-        processing_time = int((time.time() - start_time) * 1000)
-
-        return VerificationResult(
-            status=status,
-            confidence_score=confidence,
-            extracted_data=extracted_data,
-            fraud_signals=fraud_signals,
-            processing_time_ms=processing_time,
-        )
+            return VerificationResult(
+                status=status,
+                confidence_score=confidence,
+                extracted_data=extracted_data,
+                fraud_signals=fraud_signals,
+                processing_time_ms=processing_time,
+            )
+        finally:
+            # Clean up temp files
+            for tf in temp_files:
+                tf.unlink(missing_ok=True)
 
     def process_face_verification(
         self,
@@ -585,48 +665,59 @@ class VerificationOrchestrator:
     ) -> VerificationResult:
         """Process selfie/face verification (liveness + quality check)."""
         import time
+        import tempfile
         start_time = time.time()
 
-        validation = self.validator.validate_file(selfie_file_path)
-        if not validation["valid"]:
+        temp_files = []
+        try:
+            selfie_file_path = self._prepare_file_for_processing(selfie_file_path)
+            if selfie_file_path.suffix != '.enc':
+                temp_files.append(selfie_file_path)
+
+            validation = self.validator.validate_file(selfie_file_path)
+            if not validation["valid"]:
+                return VerificationResult(
+                    status=VerificationStatus.FAILED,
+                    confidence_score=0.0,
+                    extracted_data={},
+                    fraud_signals=["file_validation_failed"],
+                    processing_time_ms=int((time.time() - start_time) * 1000),
+                    error_message="; ".join(validation["errors"]),
+                )
+
+            # Check liveness
+            liveness_score = self.face_verifier.check_liveness(selfie_file_path)
+
+            # Basic quality checks
+            face_result = self.face_verifier.compare_faces(selfie_file_path, selfie_file_path)
+            face_detected = face_result.face_detected_in_selfie
+
+            extracted_data = {
+                "validation": validation,
+                "liveness_score": liveness_score,
+                "face_detected": face_detected,
+            }
+
+            fraud_signals = []
+            if not face_detected:
+                fraud_signals.append("no_face_detected")
+            if liveness_score < 0.7:
+                fraud_signals.append("low_liveness_score")
+
+            status = VerificationStatus.VERIFIED if face_detected and liveness_score >= 0.7 else VerificationStatus.PENDING_REVIEW
+            confidence = liveness_score if face_detected else 0.0
+
             return VerificationResult(
-                status=VerificationStatus.FAILED,
-                confidence_score=0.0,
-                extracted_data={},
-                fraud_signals=["file_validation_failed"],
+                status=status,
+                confidence_score=confidence,
+                extracted_data=extracted_data,
+                fraud_signals=fraud_signals,
                 processing_time_ms=int((time.time() - start_time) * 1000),
-                error_message="; ".join(validation["errors"]),
             )
-
-        # Check liveness
-        liveness_score = self.face_verifier.check_liveness(selfie_file_path)
-
-        # Basic quality checks
-        face_result = self.face_verifier.compare_faces(selfie_file_path, selfie_file_path)
-        face_detected = face_result.face_detected_in_selfie
-
-        extracted_data = {
-            "validation": validation,
-            "liveness_score": liveness_score,
-            "face_detected": face_detected,
-        }
-
-        fraud_signals = []
-        if not face_detected:
-            fraud_signals.append("no_face_detected")
-        if liveness_score < 0.7:
-            fraud_signals.append("low_liveness_score")
-
-        status = VerificationStatus.VERIFIED if face_detected and liveness_score >= 0.7 else VerificationStatus.PENDING_REVIEW
-        confidence = liveness_score if face_detected else 0.0
-
-        return VerificationResult(
-            status=status,
-            confidence_score=confidence,
-            extracted_data=extracted_data,
-            fraud_signals=fraud_signals,
-            processing_time_ms=int((time.time() - start_time) * 1000),
-        )
+        finally:
+            # Clean up temp files
+            for tf in temp_files:
+                tf.unlink(missing_ok=True)
 
     def _determine_status(
         self,
