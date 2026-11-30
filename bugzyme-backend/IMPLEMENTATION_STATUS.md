@@ -120,7 +120,42 @@ Remaining issues carried into later phases:
 - Production OAuth redirect origins, SMS/SMTP credentials, verification reviewers, and encryption keys remain operator-managed and were not read or written.
 - No production database, deployment, or provider API was contacted.
 
-### Phases 4–9
+### Phase 4 — Verification workflow correctness and privacy
+
+Status: COMPLETE
+
+Files changed:
+- `app/main.py` — added a single source of truth for verification status values; derived `is_face_verified`/`is_id_verified` from the latest final decision in approval, rejection, expiry, and cancellation paths; stopped labelling a profile as pending merely because a trust flag was set; reused the shared status vocabulary on the status endpoint.
+- `app/models.py` and `alembic/versions/b6d1e4f7a9c2_constrain_verification_status.py` — enforce the frontend's exact `pending|passed|failed|cancelled` vocabulary with a named database check constraint. The migration aborts when an unexpected stored value exists instead of silently rewriting data; it is the new single Alembic head.
+- `app/services/account_security.py` — collects evidence keys from `details_json` before deleting verification rows, so account deletion actually removes encrypted evidence files.
+- `app/verification_storage.py` — corrected the backend-root resolution used for relative private evidence paths (the Phase 3 value pointed one directory too high), restoring the public-upload path guard.
+- `.env.example` — removed the hardcoded reviewer ID and placeholder Fernet key; both settings are commented examples with no default, so a new deployment stays fail-closed until an operator provides real values.
+- `test_verification_workflow_hardening.py` — 14 new regression tests covering missing reviewer config, missing/invalid encryption key or reviewer IDs, unauthorized reviewer list/view/decision access, reviewer self-review exclusion, approval and rejection, multiple records for one user, expiry, cancellation, private evidence access and public-path rejection, account-deletion cleanup, database status enforcement, no production mock verification provider, and the frontend status response shape.
+- `test_migration_chain.py` — updated the expected revision graph and head, and asserted the new check constraint is present after a full upgrade.
+- `conftest.py` — reconciles the disposable test database with the new constraint on setup, because `create_all` does not alter pre-existing tables. No application startup path performs DDL.
+
+Functionality:
+- Verification is fail-closed: with no valid reviewer IDs or encryption key, no record or evidence file is created and all reviewer operations return 503; non-allowlisted users receive 403 and unauthenticated access receives 401.
+- A user's face and ID trust flags are always computed from the newest final decision for that family, so multiple submissions, rejection, expiry, or cancellation cannot leave stale badges.
+- Profile-level status reflects reality: `pending` only while a request is actually pending, `rejected` after a failure, `verified` only when both badges are earned.
+- Evidence remains encrypted, private, non-cacheable, and outside public uploads; reviewer-only access preserves its existing security headers.
+- Account deletion removes every evidence file referenced by the user's verification records.
+- Frontend contracts (`current_status`, verification record statuses, submission and reviewer response fields) are unchanged.
+
+Tests:
+- New Phase 4 regression suite: 14 passed, 0 failed.
+- Targeted verification/auth/migration/config suite: 97 passed, 7 failed, 1 skipped (19 subtests passed). All seven failures are pre-existing baseline failures in `test_milestone3_auth_profile.py` dating-gating regressions.
+- Full backend suite: 661 passed, 20 failed, 2 skipped, 76 subtests passed. The failure set is byte-for-byte identical to the Phase 3 baseline (AI SQLite fixtures, DatingML manifest drift, verification-gated dating tests, and the read-receipt test); no new failure was introduced.
+- `alembic upgrade head` applied `b6d1e4f7a9c2` cleanly on both disposable migration databases; `alembic check` reports `No new upgrade operations detected` on both. No production database was contacted.
+- `git diff --check` and `python3 -m compileall` passed.
+
+Remaining issues carried into later phases:
+- The same 20 pre-existing failures remain and are unrelated to Phase 4; canonical trust-badge gating was not silently changed.
+- Production reviewer IDs and the Fernet encryption key remain operator-managed Render secrets; no real value was read, printed, or committed.
+- Production migration identity values, backups, and operator authorization remain prerequisites; no production migration, deployment, or destructive operation was performed.
+- Render dashboard Auto Deploy still requires an operator check before cutover.
+
+### Phases 5–9
 
 Status: NOT STARTED
 
@@ -129,3 +164,5 @@ Status: NOT STARTED
 - Phase 0 recorded the baseline and repository verification.
 - Phase 1 hardened configuration, verification fail-closed behavior, startup safety, database URL handling, dependency declarations, and the Render blueprint.
 - Phase 2 aligned the Alembic chain with ORM metadata and extended migration target/safety testing.
+- Phase 3 removed the production auth bypass and runtime DDL, hardened OAuth redirects and one-time codes, and stabilized private evidence paths.
+- Phase 4 made verification fail-closed end to end, enforced the status vocabulary, recalculated trust flags from final decisions, fixed evidence cleanup on account deletion, and added regression coverage.

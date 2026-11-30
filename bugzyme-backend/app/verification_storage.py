@@ -15,7 +15,7 @@ from cryptography.fernet import Fernet, InvalidToken
 MAX_EVIDENCE_BYTES = 10 * 1024 * 1024
 CHUNK_SIZE = 64 * 1024
 EVIDENCE_KEY_PATTERN = re.compile(r"^[a-f0-9]{32}$")
-BACKEND_ROOT = Path(__file__).resolve().parent.parent.parent
+BACKEND_ROOT = Path(__file__).resolve().parent.parent
 
 
 class EvidenceConfigurationError(RuntimeError):

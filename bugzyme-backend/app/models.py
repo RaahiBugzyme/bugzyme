@@ -703,12 +703,16 @@ class UserVerification(Base):
 
     __table_args__ = (
         Index("ix_user_verifications_user_id", "user_id"),
+        CheckConstraint(
+            "status IN ('pending', 'passed', 'failed', 'cancelled')",
+            name="ck_user_verifications_status_valid",
+        ),
     )
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     verification_type = Column(String(30), nullable=False) # 'face', 'id_college', 'id_work', 'id_govt'
-    status = Column(String(20), nullable=False) # 'passed', 'failed'
+    status = Column(String(20), nullable=False) # 'pending', 'passed', 'failed', 'cancelled'
     details_json = Column(Text, nullable=True)
     reviewed_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 

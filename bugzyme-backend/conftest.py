@@ -81,6 +81,23 @@ def clean_dedicated_test_database():
     # on this explicitly validated disposable database.
     models.Base.metadata.create_all(bind=database.engine)
 
+    # create_all does not alter tables left by earlier runs. Reconcile the
+    # verification status constraint so the disposable database keeps matching
+    # the ORM metadata and the authoritative Alembic chain.
+    with database.engine.begin() as connection:
+        existing_constraints = {
+            constraint.get("name")
+            for constraint in inspect(connection).get_check_constraints(
+                "user_verifications"
+            )
+        }
+        if "ck_user_verifications_status_valid" not in existing_constraints:
+            connection.exec_driver_sql(
+                "ALTER TABLE public.user_verifications "
+                "ADD CONSTRAINT ck_user_verifications_status_valid "
+                "CHECK (status IN ('pending', 'passed', 'failed', 'cancelled'))"
+            )
+
     yield
 
     with database.engine.begin() as connection:

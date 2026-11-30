@@ -3,6 +3,7 @@ Account deletion and authentication brute-force protection services.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import threading
@@ -104,11 +105,27 @@ def delete_user_account_data(
                 if fname:
                     profile_photo_files.append(upload_profiles_dir / fname)
 
-    verification_keys: list[str] = [
-        v.evidence_key
-        for v in db.query(models.UserVerification).filter(models.UserVerification.user_id == user_id).all()
-        if getattr(v, "evidence_key", None)
-    ]
+    # Evidence keys live in details_json, not in a column. Collect them before
+    # the verification rows are deleted so no encrypted file is orphaned.
+    verification_keys: list[str] = []
+    seen_verification_keys: set[str] = set()
+    for verification in db.query(models.UserVerification).filter(
+        models.UserVerification.user_id == user_id
+    ).all():
+        try:
+            details = json.loads(verification.details_json or "{}")
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(details, dict):
+            continue
+        evidence_key = details.get("evidence_key")
+        if (
+            isinstance(evidence_key, str)
+            and evidence_key
+            and evidence_key not in seen_verification_keys
+        ):
+            seen_verification_keys.add(evidence_key)
+            verification_keys.append(evidence_key)
 
     user_chats = db.query(models.Chat).filter(
         or_(models.Chat.user1_id == user_id, models.Chat.user2_id == user_id)

@@ -4849,7 +4849,10 @@ def delete_profile_photo(
 # ============================================================
 
 VERIFICATION_EVIDENCE_RETENTION_DAYS = 30
-VERIFICATION_ID_TYPES = {"id_college", "id_work", "id_govt"}
+VERIFICATION_RECORD_STATUSES = frozenset({"pending", "passed", "failed", "cancelled"})
+VERIFICATION_FINAL_STATUSES = frozenset({"passed", "failed"})
+VERIFICATION_FACE_TYPES = frozenset({"face"})
+VERIFICATION_ID_TYPES = frozenset({"id_college", "id_work", "id_govt"})
 VERIFICATION_RETENTION_LOCK_ID = 0x5241414849
 
 
@@ -4863,6 +4866,41 @@ def _verification_details(record: models.UserVerification) -> dict:
 
 def _save_verification_details(record: models.UserVerification, details: dict) -> None:
     record.details_json = json.dumps(details, separators=(",", ":"))
+
+
+def _latest_final_verification_status(
+    db: Session, user_id: int, verification_types: frozenset[str]
+) -> str | None:
+    """Return the newest final decision for one verification family."""
+    record = (
+        db.query(models.UserVerification)
+        .filter(
+            models.UserVerification.user_id == user_id,
+            models.UserVerification.verification_type.in_(verification_types),
+            models.UserVerification.status.in_(VERIFICATION_FINAL_STATUSES),
+        )
+        .order_by(
+            models.UserVerification.reviewed_at.desc(),
+            models.UserVerification.id.desc(),
+        )
+        .first()
+    )
+    return record.status if record else None
+
+
+def _recalculate_profile_verification_flags(db: Session, user_id: int) -> None:
+    """Derive trust flags from the latest final decision, never from a single row."""
+    profile = db.query(models.UserProfile).filter(
+        models.UserProfile.user_id == user_id
+    ).first()
+    if not profile:
+        return
+    profile.is_face_verified = (
+        _latest_final_verification_status(db, user_id, VERIFICATION_FACE_TYPES) == "passed"
+    )
+    profile.is_id_verified = (
+        _latest_final_verification_status(db, user_id, VERIFICATION_ID_TYPES) == "passed"
+    )
 
 
 def _refresh_profile_verification_status(db: Session, user_id: int) -> None:
@@ -4883,7 +4921,7 @@ def _refresh_profile_verification_status(db: Session, user_id: int) -> None:
         ),
     ).all()
     states = {row[0] for row in rows}
-    if "pending" in states or profile.is_face_verified or profile.is_id_verified:
+    if "pending" in states:
         profile.verification_status = "pending"
     elif "failed" in states:
         profile.verification_status = "rejected"
@@ -4979,19 +5017,12 @@ def _expire_stale_verification_requests(
         record.status = "failed"
         record.reviewed_at = now
         _save_verification_details(record, details)
-        profile = db.query(models.UserProfile).filter(
-            models.UserProfile.user_id == record.user_id
-        ).first()
-        if profile:
-            if record.verification_type == "face":
-                profile.is_face_verified = False
-            elif record.verification_type in VERIFICATION_ID_TYPES:
-                profile.is_id_verified = False
     if stale:
         # SessionLocal disables autoflush; make state transitions visible to
         # the status aggregation query before refreshing profile state.
         db.flush()
         for user_id in {record.user_id for record in stale}:
+            _recalculate_profile_verification_flags(db, user_id)
             _refresh_profile_verification_status(db, user_id)
         db.commit()
         # Finalized-row cleanup persists retry metadata if storage is unavailable.
@@ -5231,7 +5262,7 @@ def get_verification_status(
     _cleanup_finalized_verification_evidence(db, current_user.id)
     verifications = db.query(models.UserVerification).filter(
         models.UserVerification.user_id == current_user.id,
-        models.UserVerification.status.in_(["passed", "failed", "pending", "cancelled"])
+        models.UserVerification.status.in_(VERIFICATION_RECORD_STATUSES)
     ).order_by(models.UserVerification.reviewed_at.desc()).all()
 
     profile = db.query(models.UserProfile).filter(
@@ -5301,6 +5332,7 @@ def cancel_verification_request(
     record.reviewed_at = now
     _save_verification_details(record, details)
     db.flush()
+    _recalculate_profile_verification_flags(db, current_user.id)
     _refresh_profile_verification_status(db, current_user.id)
     db.commit()
     _cleanup_finalized_verification_evidence(db, current_user.id)
@@ -5451,11 +5483,6 @@ def decide_verification(
 
     approved = decision.decision == "approve"
     now = utcnow()
-    if record.verification_type == "face":
-        profile.is_face_verified = approved
-    else:
-        profile.is_id_verified = approved
-
     record.status = "passed" if approved else "failed"
     record.reviewed_at = now
     audit = details.get("audit_events")
@@ -5480,6 +5507,7 @@ def decide_verification(
     }
     _save_verification_details(record, details)
     db.flush()
+    _recalculate_profile_verification_flags(db, record.user_id)
     _refresh_profile_verification_status(db, record.user_id)
     db.commit()
 
