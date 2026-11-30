@@ -521,3 +521,13 @@ def _service_explain_pair(self, profile_a: Dict[str, Any], profile_b: Dict[str, 
 
 
 MatchingService.explain_pair = _service_explain_pair
+
+
+def _service_check_eligibility(
+    self, profile_a: Dict[str, Any], profile_b: Dict[str, Any]
+) -> Dict[str, Any]:
+    """Expose model eligibility checks without editing the v2.1.0 core prefix."""
+    return self.model.check_eligibility(profile_a, profile_b)
+
+
+MatchingService.check_eligibility = _service_check_eligibility

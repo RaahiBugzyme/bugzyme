@@ -17,6 +17,18 @@ from .external_interests import (
     VALID_INTEREST_CATEGORIES,
 )
 
+from .preference_interpreter import (
+    interpret_preference_request,
+    interpret_extended_preference_request,
+    GeminiPreferenceClient,
+    GeminiProviderUnavailable,
+)
+from .google_interest_provider import (
+    StandardizedGoogleInterestProvider,
+    validate_google_payload,
+    GooglePayloadValidationError,
+)
+
 __all__ = [
     "CompatibilityModel",
     "CompatibilityEngine",
@@ -37,6 +49,13 @@ __all__ = [
     "MockInstagramInterestProvider",
     "validate_and_normalize_manual_interest",
     "VALID_INTEREST_CATEGORIES",
+    "interpret_preference_request",
+    "interpret_extended_preference_request",
+    "GeminiPreferenceClient",
+    "GeminiProviderUnavailable",
+    "StandardizedGoogleInterestProvider",
+    "validate_google_payload",
+    "GooglePayloadValidationError",
 ]
 __version__ = "2.2.0"
 
