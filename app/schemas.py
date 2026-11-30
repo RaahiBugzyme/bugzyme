@@ -68,6 +68,28 @@ class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
 
+class PresencePreferenceUpdate(BaseModel):
+    activity_status_enabled: bool
+
+
+class PresencePreferenceResponse(BaseModel):
+    activity_status_enabled: bool
+    is_online: bool
+    last_seen: datetime | None = None
+
+class UserMemoryResponse(_FromOrm):
+    id: int
+    memory_text: str
+    memory_type: str
+    confidence: float
+    created_at: datetime
+
+
+class UserMemoryUpdate(BaseModel):
+    memory_text: str = Field(min_length=3, max_length=500)
+
+
+
 
 # ---------- chats / messages ----------
 class ChatCreate(BaseModel):
