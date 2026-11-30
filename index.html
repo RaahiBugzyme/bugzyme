@@ -2645,6 +2645,46 @@ input:disabled, textarea:disabled, button:disabled { opacity: .55; cursor: not-a
   .auth-logo { animation:none; }
 }
 
+/* Verification UI Styles */
+.verification-status-card { background: var(--surface-elevated); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+.verification-badge { display: inline-flex; align-items: center; gap: 10px; padding: 12px 20px; border-radius: 100px; font-weight: 700; font-size: 0.9rem; }
+.verification-badge.verified { background: color-mix(in srgb, var(--online-status) 18%, var(--surface)); color: var(--online-status); border: 1px solid color-mix(in srgb, var(--online-status) 40%, var(--border)); }
+.verification-badge.processing { background: color-mix(in srgb, var(--primary) 18%, var(--surface)); color: var(--primary); border: 1px solid color-mix(in srgb, var(--primary) 40%, var(--border)); }
+.verification-badge.pending_review { background: color-mix(in srgb, var(--amber-dark) 18%, var(--surface)); color: var(--amber-dark); border: 1px solid color-mix(in srgb, var(--amber-dark) 40%, var(--border)); }
+.verification-badge.rejected { background: color-mix(in srgb, var(--danger) 18%, var(--surface)); color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--border)); }
+.verification-badge.failed { background: color-mix(in srgb, var(--danger) 18%, var(--surface)); color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--border)); }
+.verification-badge.not_started { background: color-mix(in srgb, var(--text-muted) 18%, var(--surface)); color: var(--text-muted); border: 1px solid var(--border); }
+.badge-icon { font-size: 1.1rem; }
+.verification-progress { margin-top: 16px; }
+.progress-bar { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+.progress-fill { height: 100%; background: var(--primary); border-radius: 3px; transition: width 0.3s ease; }
+.progress-text { margin-top: 8px; font-size: 0.75rem; color: var(--text-secondary); text-align: center; }
+.verification-details { margin-top: 12px; font-size: 0.8rem; color: var(--text-secondary); }
+.verification-step { background: var(--surface-elevated); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+.step-header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.step-icon { font-size: 1.5rem; }
+.step-info { flex: 1; }
+.step-title { font-weight: 700; font-size: 0.9rem; color: var(--text-primary); }
+.step-desc { font-size: 0.75rem; color: var(--text-secondary); margin-top: 2px; }
+.step-status { font-size: 0.7rem; font-weight: 600; padding: 4px 10px; border-radius: 100px; background: var(--border); color: var(--text-secondary); }
+.step-status.completed { background: color-mix(in srgb, var(--online-status) 18%, var(--surface)); color: var(--online-status); }
+.step-status.processing { background: color-mix(in srgb, var(--primary) 18%, var(--surface)); color: var(--primary); }
+.step-status.pending_review { background: color-mix(in srgb, var(--amber-dark) 18%, var(--surface)); color: var(--amber-dark); }
+.step-status.rejected { background: color-mix(in srgb, var(--danger) 18%, var(--surface)); color: var(--danger); }
+.step-status.failed { background: color-mix(in srgb, var(--danger) 18%, var(--surface)); color: var(--danger); }
+.step-actions { display: flex; gap: 10px; }
+.verification-hint { margin-top: 12px; font-size: 0.7rem; color: var(--text-muted); text-align: center; }
+
+/* ID Type Selector Modal */
+#mIdTypeSelector .modal-body { padding: 16px; }
+.id-type-options { display: grid; gap: 10px; }
+.id-type-option { display: flex; align-items: center; gap: 14px; padding: 16px; background: var(--surface-elevated); border: 1px solid var(--border); border-radius: 12px; cursor: pointer; transition: all 0.2s ease; }
+.id-type-option:hover { border-color: var(--secondary); background: var(--surface); transform: translateY(-1px); }
+.id-type-option-icon { font-size: 2rem; width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; background: var(--surface); border-radius: 12px; border: 1px solid var(--border); }
+.id-type-option-info { flex: 1; }
+.id-type-option-title { font-weight: 700; font-size: 0.9rem; color: var(--text-primary); }
+.id-type-option-desc { font-size: 0.75rem; color: var(--text-secondary); margin-top: 2px; }
+
 </style>
 </head>
 <body>
@@ -2855,6 +2895,77 @@ input:disabled, textarea:disabled, button:disabled { opacity: .55; cursor: not-a
     <div class="photo-grid" id="photoGrid" aria-label="Profile photos"></div>
     <input type="file" id="photoFileInput" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="handlePhotoSelect(event)" aria-label="Select profile photo">
     <div class="photo-editor-hint">JPG, PNG or WebP · Max 5 MB each · First photo is your primary</div>
+  </div>
+
+  <!-- Identity Verification -->
+  <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:0.95rem;color:var(--text);margin:14px 0 8px">Identity Verification</div>
+  <div class="settings-sec" id="verificationEditor">
+    <div class="verification-status-card" id="verificationStatusCard">
+      <div class="verification-badge" id="verificationBadge">
+        <span class="badge-icon" id="verificationBadgeIcon">⏳</span>
+        <span class="badge-text" id="verificationBadgeText">Not Started</span>
+      </div>
+      <div class="verification-progress" id="verificationProgress" style="display:none">
+        <div class="progress-bar">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="progress-text" id="progressText">Processing...</div>
+      </div>
+      <div class="verification-details" id="verificationDetails"></div>
+    </div>
+    <div class="verification-actions" id="verificationActions">
+      <div class="verification-step" id="faceVerificationStep">
+        <div class="step-header">
+          <span class="step-icon" id="faceStepIcon">📸</span>
+          <div class="step-info">
+            <div class="step-title">Selfie Verification</div>
+            <div class="step-desc">Upload a clear selfie for face matching</div>
+          </div>
+          <span class="step-status" id="faceStepStatus">Not Started</span>
+        </div>
+        <div class="step-actions" id="faceStepActions">
+          <button class="btn-pill btn-primary" type="button" onclick="uploadFaceVerification()" id="faceUploadBtn" style="display:none">
+            <span>📷</span> Take Selfie
+          </button>
+          <button class="btn-pill btn-ghost" type="button" onclick="retryFaceVerification()" id="faceRetryBtn" style="display:none">
+            Retry
+          </button>
+        </div>
+      </div>
+      <div class="verification-step" id="idVerificationStep">
+        <div class="step-header">
+          <span class="step-icon" id="idStepIcon">🪪</span>
+          <div class="step-info">
+            <div class="step-title">ID Document</div>
+            <div class="step-desc">Upload a government ID (Aadhaar, Passport, Driving License)</div>
+          </div>
+          <span class="step-status" id="idStepStatus">Not Started</span>
+        </div>
+        <div class="step-actions" id="idStepActions">
+          <button class="btn-pill btn-primary" type="button" onclick="openIdTypeSelector()" id="idUploadBtn" style="display:none">
+            <span>📄</span> Upload ID
+          </button>
+          <button class="btn-pill btn-ghost" type="button" onclick="retryIdVerification()" id="idRetryBtn" style="display:none">
+            Retry
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="verification-continue" id="verificationContinue" style="display:none; margin-top:16px; padding:12px; background:var(--surface-elevated); border-radius:12px; border:1px solid var(--border);">
+      <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
+        <span style="font-size:1.2rem">✅</span>
+        <div style="font-weight:600; color:var(--text)">You can continue onboarding</div>
+      </div>
+      <div style="font-size:0.8rem; color:var(--muted); margin-bottom:12px;">
+        Your verification is being processed. You can continue setting up your profile while we review your documents.
+      </div>
+      <button class="btn-pill btn-primary" type="button" onclick="proceedToOnboarding()" style="width:100%">
+        Continue to Profile Setup →
+      </button>
+    </div>
+    <input type="file" id="faceFileInput" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="handleFaceSelect(event)" aria-label="Select selfie for verification">
+    <input type="file" id="idFileInput" accept="image/jpeg,image/png,image/webp,application/pdf" style="display:none" onchange="handleIdSelect(event)" aria-label="Select ID document">
+    <div class="verification-hint">JPG, PNG, WebP or PDF · Max 10 MB · Documents are encrypted and securely stored</div>
   </div>
 
   <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:0.95rem;color:var(--text);margin-bottom:8px">Appearance</div>
@@ -3431,6 +3542,7 @@ function showTab(screenId, navId){
   if (screenId === 'sSettings'){
     updateAvatarUI();
     loadProfilePhotos();
+    loadVerificationStatus();
   }
 }
 
@@ -4155,6 +4267,7 @@ async function boot(){
   await refreshAINotifications();
   clearInterval(aiNotificationPollTimer);
   aiNotificationPollTimer = setInterval(refreshAINotifications, 15000);
+  await loadVerificationStatus();
   showTab('sMatches', 'navMatches');
   renderMatchesScreen();
   await Promise.all([loadUsers(), loadChats()]);
@@ -6367,6 +6480,265 @@ async function clearAIMemories(){
   if (!confirm('Clear all saved AI memories? Old messages will not be reprocessed automatically.')) return;
   try { await api('/me/ai-memories', {method:'DELETE'}); await loadAIMemories(); toast('All saved memories cleared'); }
   catch(err){ toast('❌ ' + err.message); }
+}
+
+/* ═══════════════════════════════════════════════════
+   VERIFICATION FUNCTIONS
+═══════════════════════════════════════════════════ */
+
+let selectedIdType = 'id_govt';
+
+async function loadVerificationStatus(){
+  try {
+    const status = await api('/verification/status');
+    renderVerificationStatus(status);
+  } catch(err){
+    console.warn('Failed to load verification status:', err);
+  }
+}
+
+function renderVerificationStatus(status){
+  const badge = document.getElementById('verificationBadge');
+  const badgeIcon = document.getElementById('verificationBadgeIcon');
+  const badgeText = document.getElementById('verificationBadgeText');
+  const progress = document.getElementById('verificationProgress');
+  const progressFill = document.getElementById('progressFill');
+  const progressText = document.getElementById('progressText');
+  const details = document.getElementById('verificationDetails');
+  const continueSection = document.getElementById('verificationContinue');
+  
+  const currentStatus = status.current_status || 'not_submitted';
+  const canProceed = status.can_proceed_onboarding;
+  
+  badge.className = 'verification-badge ' + currentStatus;
+  
+  const statusConfig = {
+    'verified': { icon: '✅', text: 'Verified', color: 'var(--online-status)' },
+    'processing': { icon: '⏳', text: 'Processing...', color: 'var(--primary)' },
+    'pending_review': { icon: '👀', text: 'Pending Review', color: 'var(--amber-dark)' },
+    'rejected': { icon: '❌', text: 'Rejected', color: 'var(--danger)' },
+    'failed': { icon: '⚠️', text: 'Failed', color: 'var(--danger)' },
+    'pending': { icon: '⏳', text: 'Pending', color: 'var(--primary)' },
+    'not_submitted': { icon: '⏳', text: 'Not Started', color: 'var(--text-muted)' },
+  };
+  
+  const config = statusConfig[currentStatus] || statusConfig['not_submitted'];
+  badgeIcon.textContent = config.icon;
+  badgeText.textContent = config.text;
+  
+  if (currentStatus === 'processing' || currentStatus === 'pending_review') {
+    progress.style.display = 'block';
+    progressFill.style.width = currentStatus === 'processing' ? '60%' : '80%';
+    progressText.textContent = currentStatus === 'processing' 
+      ? "We're automatically checking your documents..." 
+      : 'Your documents need additional review. You can continue onboarding.';
+  } else {
+    progress.style.display = 'none';
+  }
+  
+  if (status.verifications && status.verifications.length > 0) {
+    const latest = status.verifications[0];
+    let detailHtml = '';
+    if (latest.extracted_data) {
+      const ed = latest.extracted_data;
+      if (ed.document_classification) {
+        detailHtml += '<div><strong>Document Type:</strong> ' + ed.document_classification.replace('_', ' ') + '</div>';
+      }
+      if (ed.face_match) {
+        detailHtml += '<div><strong>Face Match:</strong> ' + (ed.face_match.is_match ? '✅ Match' : '❌ No Match') + ' (' + Math.round(ed.face_match.confidence * 100) + '%)</div>';
+      }
+      if (ed.fraud_signals && ed.fraud_signals.length > 0) {
+        detailHtml += '<div><strong>Signals:</strong> ' + ed.fraud_signals.join(', ') + '</div>';
+      }
+    }
+    if (latest.confidence_score) {
+      detailHtml += '<div><strong>Confidence:</strong> ' + Math.round(latest.confidence_score * 100) + '%</div>';
+    }
+    details.innerHTML = detailHtml || '<div class="srow-sub">Processing complete</div>';
+  } else {
+    details.innerHTML = '<div class="srow-sub">No verification submissions yet</div>';
+  }
+  
+  renderVerificationSteps(status);
+  
+  if (canProceed && currentStatus !== 'verified' && currentStatus !== 'not_submitted') {
+    continueSection.style.display = 'block';
+  } else {
+    continueSection.style.display = 'none';
+  }
+}
+
+function renderVerificationSteps(status){
+  const faceRecord = status.verifications?.find(r => r.verification_type === 'face');
+  const faceStatus = faceRecord?.status || 'not_started';
+  updateStepUI('face', faceStatus, faceRecord);
+  
+  const idTypes = ['id_govt', 'id_college', 'id_work'];
+  const idRecord = status.verifications?.find(r => idTypes.includes(r.verification_type));
+  const idStatus = idRecord?.status || 'not_started';
+  updateStepUI('id', idStatus, idRecord);
+}
+
+function updateStepUI(step, stepStatus, record){
+  const statusEl = document.getElementById(step === 'face' ? 'faceStepStatus' : 'idStepStatus');
+  const uploadBtn = document.getElementById(step === 'face' ? 'faceUploadBtn' : 'idUploadBtn');
+  const retryBtn = document.getElementById(step === 'face' ? 'faceRetryBtn' : 'idRetryBtn');
+  const stepIcon = document.getElementById(step === 'face' ? 'faceStepIcon' : 'idStepIcon');
+  
+  const statusConfig = {
+    'verified': { text: 'Verified', class: 'completed', icon: '✅' },
+    'processing': { text: 'Processing...', class: 'processing', icon: '⏳' },
+    'pending_review': { text: 'Pending Review', class: 'pending_review', icon: '👀' },
+    'rejected': { text: 'Rejected', class: 'rejected', icon: '❌' },
+    'failed': { text: 'Failed', class: 'failed', icon: '⚠️' },
+    'pending': { text: 'Pending', class: 'processing', icon: '⏳' },
+    'not_started': { text: 'Not Started', class: '', icon: step === 'face' ? '📸' : '🪪' },
+  };
+  
+  const config = statusConfig[stepStatus] || statusConfig['not_started'];
+  statusEl.textContent = config.text;
+  statusEl.className = 'step-status ' + config.class;
+  stepIcon.textContent = config.icon;
+  
+  if (stepStatus === 'verified') {
+    if (uploadBtn) uploadBtn.style.display = 'none';
+    if (retryBtn) retryBtn.style.display = 'none';
+  } else if (stepStatus === 'rejected' || stepStatus === 'failed') {
+    if (uploadBtn) uploadBtn.style.display = 'none';
+    if (retryBtn) retryBtn.style.display = 'inline-flex';
+  } else if (stepStatus === 'processing' || stepStatus === 'pending_review') {
+    if (uploadBtn) uploadBtn.style.display = 'none';
+    if (retryBtn) retryBtn.style.display = 'none';
+  } else {
+    if (uploadBtn) uploadBtn.style.display = 'inline-flex';
+    if (retryBtn) retryBtn.style.display = 'none';
+  }
+}
+
+async function uploadFaceVerification(){
+  const input = document.getElementById('faceFileInput');
+  input.click();
+}
+
+async function handleFaceSelect(event){
+  const file = event.target.files[0];
+  if (!file) return;
+  
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    toast('❌ Please select a JPEG, PNG, or WebP image');
+    return;
+  }
+  
+  if (file.size > 10 * 1024 * 1024) {
+    toast('❌ File must be smaller than 10 MB');
+    return;
+  }
+  
+  const formData = new FormData();
+  formData.append('file', file);
+  
+  const btn = document.getElementById('faceUploadBtn');
+  const originalText = btn.innerHTML;
+  btn.innerHTML = '<span class="profile-save-spinner" aria-hidden="true"></span> Uploading...';
+  btn.disabled = true;
+  btn.classList.add('is-saving');
+  
+  try {
+    const result = await api('/verification/face', {
+      method: 'POST',
+      body: formData,
+      isForm: true,
+    });
+    toast('✅ Selfie uploaded and processed');
+    await loadVerificationStatus();
+  } catch(err) {
+    toast('❌ ' + err.message);
+  } finally {
+    btn.innerHTML = originalText;
+    btn.disabled = false;
+    btn.classList.remove('is-saving');
+    event.target.value = '';
+  }
+}
+
+async function retryFaceVerification(){
+  await uploadFaceVerification();
+}
+
+function openIdTypeSelector(){
+  const modal = document.createElement('div');
+  modal.className = 'modal-overlay';
+  modal.id = 'mIdTypeSelector';
+  modal.onclick = (e) => { if (e.target === modal) closeModal('mIdTypeSelector'); };
+  modal.innerHTML = '<div class="modal-sheet"><div class="modal-drag"></div><div class="modal-hdr"><div class="modal-title">Select ID Type</div><button class="modal-close" onclick="closeModal(\'mIdTypeSelector\')">✕</button></div><div class="modal-body"><div class="id-type-options"><div class="id-type-option" onclick="selectIdType(\'id_govt\', this)"><div class="id-type-option-icon">🪪</div><div class="id-type-option-info"><div class="id-type-option-title">Government ID</div><div class="id-type-option-desc">Aadhaar, Passport, Driving License, Voter ID</div></div></div><div class="id-type-option" onclick="selectIdType(\'id_college\', this)"><div class="id-type-option-icon">🎓</div><div class="id-type-option-info"><div class="id-type-option-title">College ID</div><div class="id-type-option-desc">Student ID card from university/college</div></div></div><div class="id-type-option" onclick="selectIdType(\'id_work\', this)"><div class="id-type-option-icon">💼</div><div class="id-type-option-info"><div class="id-type-option-title">Work ID</div><div class="id-type-option-desc">Employee ID card from your workplace</div></div></div></div></div></div>';
+  document.body.appendChild(modal);
+}
+
+function selectIdType(type, element){
+  selectedIdType = type;
+  document.querySelectorAll('#mIdTypeSelector .id-type-option').forEach(el => el.classList.remove('selected'));
+  element.classList.add('selected');
+  setTimeout(() => {
+    closeModal('mIdTypeSelector');
+    uploadIdVerification();
+  }, 200);
+}
+
+async function uploadIdVerification(){
+  const input = document.getElementById('idFileInput');
+  input.click();
+}
+
+async function handleIdSelect(event){
+  const file = event.target.files[0];
+  if (!file) return;
+  
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+  if (!allowedTypes.includes(file.type)) {
+    toast('❌ Please select a JPEG, PNG, WebP image or PDF document');
+    return;
+  }
+  
+  if (file.size > 10 * 1024 * 1024) {
+    toast('❌ File must be smaller than 10 MB');
+    return;
+  }
+  
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('id_type', selectedIdType);
+  
+  const btn = document.getElementById('idUploadBtn');
+  const originalText = btn.innerHTML;
+  btn.innerHTML = '<span class="profile-save-spinner" aria-hidden="true"></span> Uploading...';
+  btn.disabled = true;
+  btn.classList.add('is-saving');
+  
+  try {
+    const result = await api('/verification/id', {
+      method: 'POST',
+      body: formData,
+      isForm: true,
+    });
+    toast('✅ ID document uploaded and processed');
+    await loadVerificationStatus();
+  } catch(err) {
+    toast('❌ ' + err.message);
+  } finally {
+    btn.innerHTML = originalText;
+    btn.disabled = false;
+    btn.classList.remove('is-saving');
+    event.target.value = '';
+  }
+}
+
+async function retryIdVerification(){
+  await uploadIdVerification();
+}
+
+function proceedToOnboarding(){
+  showTab('sMatches', 'navMatches');
+  toast('Continuing to profile setup...');
 }
 
 /* ═══════════════════════════════════════════════════
