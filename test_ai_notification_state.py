@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -46,7 +47,9 @@ def ai_db():
     tables = [
         models.User.__table__, models.Chat.__table__, models.Message.__table__,
         models.DeathZoneConversationState.__table__, models.DeathZoneNotification.__table__,
-        models.AIRecoveryIntervention.__table__, models.AISuggestionRecord.__table__,
+        models.UserProfile.__table__, models.ProfilePhoto.__table__, models.Match.__table__,
+        models.UserBlock.__table__, models.AIRecoveryIntervention.__table__,
+        models.AISuggestionRecord.__table__,
         models.AISuggestionEvent.__table__,
     ]
     models.Base.metadata.create_all(engine, tables=tables)
@@ -63,9 +66,17 @@ def _seed_declining_chat(db):
     dry_user = models.User(username="dry", email="dry@example.test", hashed_password="x")
     db.add_all([effort_user, dry_user])
     db.flush()
+    effort_user.ai_provider_processing_enabled = True
+    dry_user.ai_provider_processing_enabled = True
+    for user in (effort_user, dry_user):
+        db.add(models.UserProfile(user_id=user.id, date_of_birth=date(1990, 1, 1),
+            gender="any", city="Test", is_face_verified=True, is_id_verified=True,
+            verification_status="verified"))
     chat = models.Chat(user1_id=effort_user.id, user2_id=dry_user.id)
     db.add(chat)
     db.flush()
+    db.add(models.Match(user1_id=effort_user.id, user2_id=dry_user.id,
+        chat_id=chat.id, is_active=True))
     messages = []
     for index in range(12):
         messages.append(models.Message(
@@ -88,6 +99,7 @@ def _seed_declining_chat(db):
 
 def test_detection_persists_one_private_notification_and_view_starts_expiry(ai_db, monkeypatch):
     chat, effort_user, dry_user, last_message = _seed_declining_chat(ai_db)
+    assert main.provider_consent_guard(ai_db, {effort_user.id, dry_user.id})()
     suggestions = [
         {"style": "natural", "message": "What did you like most about the exhibition?"},
         {"style": "playful", "message": "I need your top-secret art-walk recommendation."},
@@ -123,3 +135,77 @@ def test_detection_persists_one_private_notification_and_view_starts_expiry(ai_d
     with pytest.raises(main.HTTPException) as error:
         main.view_ai_notification(row.id, current_user=dry_user, db=ai_db)
     assert error.value.status_code == 404
+
+
+@pytest.mark.parametrize("reason", ["unmatch", "block"])
+def test_ai_notification_list_and_view_are_suppressed_after_relationship_ends(ai_db, reason):
+    chat, first, second, _ = _seed_declining_chat(ai_db)
+    row = models.DeathZoneNotification(
+        chat_id=chat.id, user_id=first.id, event_key=f"{reason}-event",
+        status="ready", suggestions_json='[{"message":"private suggestion"}]',
+        death_zone_json='{}',
+    )
+    ai_db.add(row)
+    match = ai_db.query(models.Match).filter_by(chat_id=chat.id).one()
+    if reason == "unmatch":
+        match.is_active = False
+    else:
+        ai_db.add(models.UserBlock(blocker_id=first.id, blocked_id=second.id))
+    ai_db.commit()
+
+    result = main.list_ai_notifications(current_user=first, db=ai_db)
+    assert result["notifications"] == []
+    ai_db.refresh(row)
+    assert row.status == "invalidated"
+    # Historical payload is retained; only availability is revoked.
+    assert "private suggestion" in row.suggestions_json
+    with pytest.raises(main.HTTPException) as error:
+        main.view_ai_notification(row.id, current_user=first, db=ai_db)
+    assert error.value.status_code == 404
+
+
+def test_unviewed_notification_expires_after_maximum_lifetime(ai_db):
+    chat, first, _, _ = _seed_declining_chat(ai_db)
+    row = models.DeathZoneNotification(
+        chat_id=chat.id, user_id=first.id, event_key="stale-event", status="ready",
+        suggestions_json="[]", death_zone_json="{}",
+        created_at=utcnow() - timedelta(hours=25),
+    )
+    ai_db.add(row); ai_db.commit()
+    assert main.list_ai_notifications(current_user=first, db=ai_db)["notifications"] == []
+    ai_db.refresh(row)
+    assert row.status == "expired"
+    with pytest.raises(main.HTTPException) as error:
+        main.view_ai_notification(row.id, current_user=first, db=ai_db)
+    assert error.value.status_code == 404
+
+
+def test_expired_notification_suggestion_cannot_be_acted_upon(ai_db):
+    chat, first, _, _ = _seed_declining_chat(ai_db)
+    record = models.AISuggestionRecord(
+        chat_id=chat.id, user_id=first.id, suggestion_hash="a" * 64,
+        strategy="natural_continuation", prompt_version="test-v1", model_id="test",
+    )
+    ai_db.add(record); ai_db.flush()
+    row = models.DeathZoneNotification(
+        chat_id=chat.id, user_id=first.id, event_key="expired-action", status="ready",
+        suggestions_json='[{"suggestion_id":' + str(record.id) + ',"message":"old"}]',
+        death_zone_json="{}", created_at=utcnow() - timedelta(hours=25),
+    )
+    ai_db.add(row); ai_db.commit()
+    payload = main.schemas.AISuggestionEventCreate(event_type="selected", event_key="select-expired")
+    with pytest.raises(main.HTTPException) as error:
+        main.track_ai_suggestion_event(record.id, payload, current_user=first, db=ai_db)
+    assert error.value.status_code == 404
+
+
+def test_automatic_suggestions_do_not_run_without_both_provider_consents(ai_db, monkeypatch):
+    chat, first, second, last_message = _seed_declining_chat(ai_db)
+    first.ai_memory_enabled = True
+    second.ai_provider_processing_enabled = False
+    ai_db.commit()
+    calls = []
+    monkeypatch.setattr(main, "run_conversation_workflow", lambda **kwargs: calls.append(kwargs))
+    assert main._prepare_death_zone_notification(ai_db, chat.id, last_message.id) is None
+    assert calls == []
+    assert ai_db.query(models.DeathZoneNotification).filter_by(chat_id=chat.id).count() == 0

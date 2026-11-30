@@ -1,25 +1,28 @@
+
 import logging
 import os
 import re
-from typing import Any, Dict, List, Optional, Set
 
 from sqlalchemy.orm import Session
 
-from app.models import UserMemory, Message
+from app.models import UserMemory
+from app.ai.provider_controls import sanitize_provider_text
 
-logger = logging.getLogger("bugzyme.memory")
+logger = logging.getLogger(__name__)
+
 
 EMBEDDING_MODEL_NAME = (
     "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 )
 RERANKER_MODEL_NAME = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
-# Similarity threshold for filtering weak memory matches
-DEFAULT_MIN_SIMILARITY = 0.15
+# Similarity values are model-dependent. Tune this threshold using
+# your own retrieval tests rather than treating it as universal.
+DEFAULT_MIN_SIMILARITY = 0.30
 
 
 # ---------------------------------------------------------
-# OPTIONAL LAZY ML LOADER (DISABLED BY DEFAULT FOR LOW MEMORY)
+# MODELS (lazy and opt-in; no heavyweight import at startup)
 # ---------------------------------------------------------
 
 _EMBEDDING_MODEL = None
@@ -27,38 +30,38 @@ _RERANKER_MODEL = None
 
 
 def _is_heavy_ml_enabled() -> bool:
-    """Return True only if heavyweight ML models are explicitly enabled via env."""
-    return os.getenv("ENABLE_HEAVY_AI", "false").lower() in ("true", "1", "yes")
+    """Return True only when heavyweight local ML is explicitly enabled."""
+    return os.getenv("ENABLE_HEAVY_AI", "false").strip().lower() in {"true", "1", "yes"}
 
 
 def get_embedding_model():
-    """Lazily load SentenceTransformer only if explicitly enabled."""
+    """Load the embedding model on first use, or return None when disabled."""
     global _EMBEDDING_MODEL
     if not _is_heavy_ml_enabled():
         return None
     if _EMBEDDING_MODEL is None:
         try:
-            import importlib
-            st_module = importlib.import_module("sentence_transformers")
-            _EMBEDDING_MODEL = st_module.SentenceTransformer(EMBEDDING_MODEL_NAME)
+            from sentence_transformers import SentenceTransformer
+
+            _EMBEDDING_MODEL = SentenceTransformer(EMBEDDING_MODEL_NAME)
         except Exception as exc:
-            logger.warning("Could not load SentenceTransformer: %s", exc)
+            logger.warning("Embedding model unavailable: %s", exc)
             return None
     return _EMBEDDING_MODEL
 
 
 def get_reranker_model():
-    """Lazily load CrossEncoder only if explicitly enabled."""
+    """Load the reranker model on first use, or return None when disabled."""
     global _RERANKER_MODEL
     if not _is_heavy_ml_enabled():
         return None
     if _RERANKER_MODEL is None:
         try:
-            import importlib
-            st_module = importlib.import_module("sentence_transformers")
-            _RERANKER_MODEL = st_module.CrossEncoder(RERANKER_MODEL_NAME)
+            from sentence_transformers import CrossEncoder
+
+            _RERANKER_MODEL = CrossEncoder(RERANKER_MODEL_NAME)
         except Exception as exc:
-            logger.warning("Could not load CrossEncoder: %s", exc)
+            logger.warning("Reranker model unavailable: %s", exc)
             return None
     return _RERANKER_MODEL
 
@@ -67,12 +70,8 @@ def get_reranker_model():
 # EMBEDDINGS
 # ---------------------------------------------------------
 
-def generate_embedding(text: str) -> Optional[List[float]]:
-    """Generate vector embedding if ML is enabled; otherwise return None.
-
-    This keeps memory consumption negligible in Render (512 MB limit)
-    while preserving the full memory storage and retrieval functionality.
-    """
+def generate_embedding(text: str) -> list[float] | None:
+    """Generate an embedding only when heavy ML is enabled; otherwise None."""
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Text cannot be empty.")
 
@@ -81,10 +80,13 @@ def generate_embedding(text: str) -> Optional[List[float]]:
         return None
 
     try:
-        embedding = model.encode(text.strip(), normalize_embeddings=True)
+        embedding = model.encode(
+            text.strip(),
+            normalize_embeddings=True,
+        )
         return embedding.tolist()
     except Exception as exc:
-        logger.warning("Embedding generation failed, falling back to None: %s", exc)
+        logger.warning("Embedding generation failed: %s", exc)
         return None
 
 
@@ -98,7 +100,7 @@ def save_memory(
     memory_text: str,
     memory_type: str = "general",
     confidence: float = 0.8,
-    source_message_id: Optional[int] = None,
+    source_message_id: int | None = None,
 ) -> UserMemory:
     """Save a memory for one user, avoiding exact duplicates."""
 
@@ -152,91 +154,50 @@ def save_memory(
         raise
 
 
-def extract_and_save_opt_in_memories(db: Session, user, messages=None) -> int:
-    """Extract opted-in user's own unprocessed messages across all chats."""
-
+def extract_and_save_opt_in_memories(db: Session, user, messages) -> int:
+    """Extract a small set of durable, non-sensitive memories after consent."""
     if not getattr(user, "ai_memory_enabled", False):
         return 0
 
     cursor = user.ai_memory_processed_through_message_id
-
-    query = db.query(Message).filter(
-        Message.sender_id == user.id,
-        Message.is_deleted.is_(False),
-        Message.message_type == "text",
-        Message.content.isnot(None),
-        Message.content != "",
-    )
-
-    if cursor is not None:
-        query = query.filter(Message.id > cursor)
-
-    batch = (
-        query
-        .order_by(Message.id.asc())
-        .limit(30)
-        .all()
-    )
-
-    if not batch:
+    new_own_messages = [
+        item for item in messages
+        if item.get("sender_id") == user.id
+        and (cursor is None or item.get("message_id", 0) > cursor)
+        and item.get("content", "").strip()
+    ]
+    if not new_own_messages:
         return 0
+    batch = new_own_messages[:30]
 
-    eligible_types = {
-        "preference",
-        "interest",
-        "communication_style",
-        "goal",
-        "project",
-    }
-
+    # Do not retain inferred behavior, relationship labels, or sensitive facts.
+    eligible_types = {"preference", "interest", "communication_style", "goal", "project"}
     from app.ai.extraction import extract_memories
 
     transcript = "\n".join(
-        f"{user.username}: {item.content.strip()}"
-        for item in batch
+        f"You: {sanitize_provider_text(item['content'])}" for item in batch
     )
-
     extracted = extract_memories(transcript)
-
-    source_message_id = batch[-1].id
+    source_message_id = max(item["message_id"] for item in batch)
     saved = 0
-
     for item in extracted:
-        if not isinstance(item, dict):
-            continue
-
         memory_type = item.get("memory_type")
         confidence = item.get("confidence", 0)
-        memory_text = item.get("memory_text", "")
-
-        if memory_type not in eligible_types:
+        if memory_type not in eligible_types or confidence < 0.7:
             continue
-
-        if not isinstance(confidence, (int, float)) or confidence < 0.7:
-            continue
-
-        if not isinstance(memory_text, str) or not memory_text.strip():
-            continue
-
         save_memory(
-            db=db,
-            user_id=user.id,
-            memory_text=memory_text,
-            memory_type=memory_type,
-            confidence=confidence,
-            source_message_id=source_message_id,
+            db, user.id, item.get("memory_text", ""), memory_type,
+            confidence, source_message_id=source_message_id,
         )
         saved += 1
-
     user.ai_memory_processed_through_message_id = source_message_id
     db.add(user)
     db.commit()
-
     return saved
 
 
 # ---------------------------------------------------------
-# TOPIC DETECTION & KEYWORDS
+# TOPIC DETECTION
 # ---------------------------------------------------------
 
 TOPIC_KEYWORDS = {
@@ -281,116 +242,104 @@ TOPIC_KEYWORDS = {
     ],
 }
 
+# Words indicating that the user is asking about personal interests.
 INTEREST_WORDS = [
     "interest", "interests", "hobby", "hobbies",
     "like", "likes", "enjoy", "enjoys",
     "favorite", "favourite", "prefer", "preferences",
 ]
 
-COMMUNICATION_KEYWORDS = [
-    "communication", "communication style", "style", "tone",
-    "casual", "direct", "playful", "thoughtful", "conversational",
-    "reply", "response", "talk", "speak",
-]
 
-PREFERENCE_KEYWORDS = [
-    "prefer", "preference", "preferences", "preferred",
-    "priority", "favorite", "favourite",
-]
-
-
-def contains_keyword(text: str, keywords: List[str]) -> bool:
+def contains_keyword(text: str, keywords: list[str]) -> bool:
     """Match complete words or phrases, ignoring case."""
+
     text = text.casefold()
+
     for keyword in keywords:
         pattern = (
             r"(?<!\w)"
             + re.escape(keyword.casefold())
             + r"(?!\w)"
         )
+
         if re.search(pattern, text):
             return True
+
     return False
 
 
-def detect_topic(query: str) -> Optional[str]:
+def detect_topic(query: str) -> str | None:
     """Identify a specific topic mentioned in the query."""
+
     for topic, keywords in TOPIC_KEYWORDS.items():
         if contains_keyword(query, keywords):
             return topic
+
     return None
 
 
-def memory_matches_topic(memory_text: str, topic: Optional[str]) -> bool:
+def memory_matches_topic(memory_text: str, topic: str) -> bool:
     """Check whether the actual memory text mentions the topic."""
-    if not topic:
-        return False
+
     keywords = TOPIC_KEYWORDS.get(topic, [])
     return contains_keyword(memory_text, keywords)
 
 
 # ---------------------------------------------------------
-# LIGHTWEIGHT TOKENIZATION & MATCHING
+# SEMANTIC MEMORY SEARCH
 # ---------------------------------------------------------
 
-_STOP_WORDS = {
-    "a", "an", "and", "are", "as", "at", "be", "does", "do",
-    "for", "from", "how", "i", "in", "is", "it", "me", "my",
-    "of", "on", "or", "that", "the", "their", "them", "they",
-    "this", "to", "u", "was", "what", "when", "where", "which",
-    "who", "why", "with", "you", "your", "he", "she", "his", "her",
-    "we", "our", "us", "so", "but", "by", "if", "than", "then",
-}
-
-_SYNONYM_EXPANSIONS = {
-    "communication": {
-        "conversation", "conversational", "talk", "speak",
-        "reply", "response", "casual", "direct", "playful",
-        "thoughtful",
-    },
-    "style": {
-        "tone", "casual", "direct", "playful",
-        "thoughtful", "conversational",
-    },
-    "interest": {"hobby", "like", "enjoy", "favorite"},
-    "prefer": {"preference", "favorite", "like", "enjoy"},
-    "preference": {"prefer", "favorite", "like", "enjoy"},
-    "career": {"job", "profession", "work", "office"},
-    "trip": {"travel", "vacation", "holiday"},
-    "cooking": {"food", "baking", "recipe", "cuisine"},
-}
+def _stem(term: str) -> str:
+    for suffix in ("ing", "ed", "es", "s"):
+        if len(term) > 4 and term.endswith(suffix):
+            return term[: -len(suffix)]
+    return term
 
 
-def _memory_tokens(text: str) -> Set[str]:
-    """Extract, normalize, stem and synonym-expand meaningful words."""
-    words = re.findall(r"[a-z0-9]+", text.casefold())
-    normalized: Set[str] = set()
-
-    for word in words:
-        if len(word) <= 2 or word in _STOP_WORDS:
+def _search_memories_without_embeddings(
+    db: Session, user_id: int, query: str, limit: int, min_similarity: float
+) -> list[dict]:
+    """Lightweight, user-scoped text search used when heavy ML is disabled."""
+    lowered = query.casefold()
+    terms = {_stem(term) for term in re.findall(r"\w+", lowered) if len(term) > 2}
+    preference_query = contains_keyword(lowered, ("prefer", "style", "communicat", "like"))
+    rows = (
+        db.query(UserMemory)
+        .filter(UserMemory.user_id == user_id)
+        .order_by(UserMemory.created_at.desc(), UserMemory.id.desc())
+        .all()
+    )
+    results = []
+    for memory in rows:
+        memory_terms = {
+            _stem(term)
+            for term in re.findall(r"\w+", (memory.memory_text or "").casefold())
+            if len(term) > 2
+        }
+        overlap = len(terms & memory_terms)
+        category_match = preference_query and memory.memory_type in {
+            "preference", "communication_style"
+        }
+        if not overlap and not category_match:
             continue
-        if word.endswith("ies") and len(word) > 4:
-            word = word[:-3] + "y"
-        elif word.endswith("ing") and len(word) > 5:
-            word = word[:-3]
-        elif word.endswith("es") and len(word) > 4:
-            word = word[:-2]
-        elif word.endswith("s") and len(word) > 3:
-            word = word[:-1]
-        elif word.endswith("ed") and len(word) > 4:
-            word = word[:-2]
-        normalized.add(word)
+        score = round(
+            min(1.0, overlap / max(len(terms), 1) + (0.3 if category_match else 0.0)),
+            4,
+        )
+        if score < min_similarity:
+            continue
+        results.append({
+            "id": memory.id,
+            "memory_text": memory.memory_text,
+            "memory_type": memory.memory_type,
+            "confidence": memory.confidence,
+            "similarity": score,
+            "created_at": memory.created_at,
+        })
+        if len(results) >= limit:
+            break
+    return results
 
-    expanded = set(normalized)
-    for word in normalized:
-        expanded.update(_SYNONYM_EXPANSIONS.get(word, set()))
-
-    return expanded
-
-
-# ---------------------------------------------------------
-# MEMORY SEARCH
-# ---------------------------------------------------------
 
 def search_memories(
     db: Session,
@@ -398,12 +347,14 @@ def search_memories(
     query: str,
     limit: int = 10,
     min_similarity: float = DEFAULT_MIN_SIMILARITY,
-) -> List[Dict[str, Any]]:
-    """Retrieve memories for one user using lightweight relevance matching.
-
-    Maintains strict user isolation: only memories belonging to user_id are returned.
-    Functions reliably whether vector embeddings are populated or NULL.
+) -> list[dict]:
     """
+    Retrieve semantically similar memories for one user.
+
+    The threshold removes weak matches. Topic-specific filtering
+    is performed later by rerank_memories().
+    """
+
     if not isinstance(user_id, int) or user_id <= 0:
         raise ValueError("user_id must be a positive integer.")
 
@@ -413,80 +364,54 @@ def search_memories(
     if limit < 1:
         raise ValueError("Limit must be at least 1.")
 
-    if not 0.0 <= min_similarity <= 1.0:
-        raise ValueError("min_similarity must be between 0 and 1.")
+    if not -1.0 <= min_similarity <= 1.0:
+        raise ValueError("min_similarity must be between -1 and 1.")
 
-    query_stripped = query.strip()
-    query_tokens = _memory_tokens(query_stripped)
-    target_topic = detect_topic(query_stripped)
-    asks_about_interests = contains_keyword(query_stripped, INTEREST_WORDS)
-    query_is_comm = contains_keyword(query_stripped, COMMUNICATION_KEYWORDS)
-    query_is_pref = contains_keyword(query_stripped, PREFERENCE_KEYWORDS)
+    query_embedding = generate_embedding(query.strip())
+    if query_embedding is None:
+        return _search_memories_without_embeddings(
+            db, user_id, query.strip(), limit, min_similarity
+        )
 
-    # Fetch candidate memories for this user (user isolation guaranteed)
-    rows = (
-        db.query(UserMemory)
-        .filter(UserMemory.user_id == user_id)
-        .order_by(UserMemory.created_at.desc(), UserMemory.id.desc())
-        .limit(300)
+    distance = UserMemory.embedding.cosine_distance(query_embedding)
+
+    matches = (
+        db.query(
+            UserMemory,
+            distance.label("distance"),
+        )
+        .filter(
+            UserMemory.user_id == user_id,
+            UserMemory.embedding.is_not(None),
+        )
+        .order_by(distance.asc())
+        .limit(limit)
         .all()
     )
 
-    if not rows:
-        return []
+    results = []
 
-    results: List[Dict[str, Any]] = []
-
-    for memory in rows:
-        mem_text = memory.memory_text or ""
-        mem_tokens = _memory_tokens(mem_text)
-
-        overlap = query_tokens.intersection(mem_tokens) if query_tokens else set()
-        topic_match = memory_matches_topic(mem_text, target_topic) if target_topic else False
-        comm_match = query_is_comm and (
-            memory.memory_type in ("communication_style", "preference")
-            or contains_keyword(mem_text, COMMUNICATION_KEYWORDS)
-        )
-        pref_match = query_is_pref and memory.memory_type in ("preference", "communication_style")
-        interest_match = asks_about_interests and memory.memory_type == "interest"
-
-        # If no tokens overlap and no topic/intent category aligns, skip
-        if not overlap and not (topic_match or comm_match or pref_match or interest_match):
+    for memory, distance_value in matches:
+        if distance_value is None:
             continue
 
-        precision = len(overlap) / max(1, len(mem_tokens)) if mem_tokens else 0.0
-        coverage = len(overlap) / max(1, len(query_tokens)) if query_tokens else 0.0
-
-        similarity = (
-            0.45 * precision
-            + 0.15 * coverage
-            + (0.30 if topic_match else 0.0)
-            + (0.20 if (comm_match or pref_match) else (0.10 if interest_match else 0.0))
-        )
-        similarity = min(1.0, round(similarity, 4))
+        similarity = 1.0 - float(distance_value)
 
         if similarity < min_similarity:
             continue
 
-        results.append({
-            "id": memory.id,
-            "memory_text": memory.memory_text,
-            "memory_type": memory.memory_type,
-            "confidence": memory.confidence,
-            "similarity": similarity,
-            "created_at": memory.created_at,
-        })
+        results.append(
+            {
+                "id": memory.id,
+                "memory_text": memory.memory_text,
+                "memory_type": memory.memory_type,
+                "confidence": memory.confidence,
+                "similarity": round(similarity, 4),
+                "created_at": memory.created_at,
+            }
+        )
 
-    results.sort(
-        key=lambda item: (
-            item["similarity"],
-            float(item.get("confidence") or 0.0),
-            item["created_at"],
-        ),
-        reverse=True,
-    )
-
-    return results[:limit]
+    return results
 
 
 # ---------------------------------------------------------
@@ -494,15 +419,20 @@ def search_memories(
 # ---------------------------------------------------------
 
 def rerank_memories(
-    memories: List[Dict[str, Any]],
+    memories: list[dict],
     query: str,
     top_k: int = 5,
-) -> List[Dict[str, Any]]:
-    """Rerank candidate memories without loading heavyweight ML models.
-
-    Preserves existing intent_match gating and final_score sorting behavior:
-    final_score = (int(intent_match), rerank_score, similarity).
+) -> list[dict]:
     """
+    Rerank candidate memories.
+
+    When a query identifies a specific topic, only memories whose
+    text matches that topic can receive intent_match=1.
+
+    For general queries, semantic relevance is used without
+    automatically claiming a specific topic match.
+    """
+
     if not memories or not isinstance(query, str) or not query.strip():
         return []
 
@@ -512,92 +442,83 @@ def rerank_memories(
     query = query.strip()
     target_topic = detect_topic(query)
     asks_about_interests = contains_keyword(query, INTEREST_WORDS)
-    query_is_comm = contains_keyword(query, COMMUNICATION_KEYWORDS)
-    query_is_pref = contains_keyword(query, PREFERENCE_KEYWORDS)
-    query_tokens = _memory_tokens(query)
 
-    # Deduplicate candidate memories by normalized text
-    unique_memories: List[Dict[str, Any]] = []
-    seen_texts: Set[str] = set()
+    # Deduplicate candidate memories.
+    unique_memories = []
+    seen_texts = set()
 
     for memory in memories:
         if not isinstance(memory, dict):
             continue
 
-        memory_text = memory.get("memory_text")
-        if not isinstance(memory_text, str) or not memory_text.strip():
+        text = memory.get("memory_text")
+
+        if not isinstance(text, str) or not text.strip():
             continue
 
-        normalized = memory_text.strip().casefold()
-        if normalized in seen_texts:
+        normalized_text = text.strip().casefold()
+
+        if normalized_text in seen_texts:
             continue
 
-        seen_texts.add(normalized)
+        seen_texts.add(normalized_text)
         unique_memories.append(memory)
 
     if not unique_memories:
         return []
 
-    # For a specific topic query that also asks about interests, discard candidates
-    # that do not mention that topic
+    # For a specific topic query, discard candidates that do not
+    # mention that topic before running the more expensive reranker.
     if target_topic is not None and asks_about_interests:
-        filtered = [
-            m for m in unique_memories
-            if memory_matches_topic(m.get("memory_text", ""), target_topic)
-        ]
-        if filtered:
-            unique_memories = filtered
-
-    reranked: List[Dict[str, Any]] = []
-
-    for memory in unique_memories:
-        item = memory.copy()
-        mem_text = item.get("memory_text", "")
-        mem_type = str(item.get("memory_type", "")).lower()
-        mem_tokens = _memory_tokens(mem_text)
-
-        overlap = query_tokens.intersection(mem_tokens) if query_tokens else set()
-        topic_match = memory_matches_topic(mem_text, target_topic) if target_topic else False
-
-        # Intent matching aligned with query categories
-        if target_topic is not None:
-            intent_match = topic_match
-        elif query_is_comm:
-            intent_match = (
-                mem_type in ("communication_style", "preference")
-                or contains_keyword(mem_text, COMMUNICATION_KEYWORDS)
+        unique_memories = [
+            memory
+            for memory in unique_memories
+            if memory_matches_topic(
+                memory["memory_text"],
+                target_topic,
             )
-        elif query_is_pref:
-            intent_match = mem_type in ("preference", "communication_style")
+        ]
+
+    if not unique_memories:
+        return []
+
+    model = get_reranker_model()
+    if model is None:
+        scores = [float(item.get("similarity", 0.0)) for item in unique_memories]
+    else:
+        pairs = [
+            [query, memory["memory_text"].strip()]
+            for memory in unique_memories
+        ]
+        scores = model.predict(pairs)
+
+    reranked = []
+
+    for memory, score in zip(unique_memories, scores):
+        item = memory.copy()
+        item["rerank_score"] = float(score)
+
+        if target_topic is not None:
+            topic_match = memory_matches_topic(
+                item["memory_text"],
+                target_topic,
+            )
+            intent_match = topic_match
         elif asks_about_interests:
-            intent_match = mem_type == "interest"
+            intent_match = (
+                item.get("memory_type") == "interest"
+            )
         else:
-            # For general conversation, an intent match is confirmed if candidate
-            # exhibits strong token overlap (>= 2 terms or >= 25% precision)
-            precision = len(overlap) / max(1, len(mem_tokens)) if mem_tokens else 0.0
-            intent_match = bool(len(overlap) >= 2 or precision >= 0.25)
+            # No specific topic was detected. Keep the candidate
+            # available, but do not falsely mark its intent as matched.
+            intent_match = False
 
-        base_similarity = float(item.get("similarity", 0.0))
-        precision = len(overlap) / max(1, len(mem_tokens)) if mem_tokens else 0.0
-        confidence = float(item.get("confidence") or 0.8)
-
-        rerank_score = min(
-            1.0,
-            round(
-                0.5 * base_similarity
-                + 0.3 * precision
-                + (0.1 if topic_match else 0.0)
-                + 0.1 * confidence,
-                4,
-            ),
-        )
-
-        item["rerank_score"] = rerank_score
         item["intent_match"] = int(intent_match)
+
         item["final_score"] = (
             int(intent_match),
-            rerank_score,
-            base_similarity,
+            float(score),
+            float(item.get("similarity", 0.0)),
         )
 
         reranked.append(item)

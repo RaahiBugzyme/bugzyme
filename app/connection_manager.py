@@ -68,6 +68,25 @@ class ConnectionManager:
             for conn in self._conns.get(user_id, [])
         )
 
+    async def close_chat_sockets(
+        self,
+        user_ids: set[int] | list[int],
+        chat_id: int,
+        *,
+        code: int = 1008,
+        reason: str = "Chat access is no longer active",
+    ) -> None:
+        """Close chat-bound sockets without disrupting users' global sockets."""
+        for user_id in user_ids:
+            for conn in list(self._conns.get(user_id, [])):
+                if conn.chat_id != chat_id:
+                    continue
+                try:
+                    await conn.ws.close(code=code, reason=reason)
+                except Exception:
+                    # The receive loop will clean up sockets that already died.
+                    pass
+
     async def send_to_user(
         self,
         user_id: int,

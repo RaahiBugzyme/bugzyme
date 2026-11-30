@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import hashlib
 
 import pytest
@@ -15,7 +15,9 @@ from app.ai.strategy_performance import summarize_strategy_performance
 @pytest.fixture
 def ai_db():
     engine = create_engine("sqlite://")
-    tables = [models.User.__table__, models.Chat.__table__, models.Message.__table__,
+    tables = [models.User.__table__, models.UserProfile.__table__, models.ProfilePhoto.__table__,
+              models.UserBlock.__table__, models.Chat.__table__, models.Match.__table__,
+              models.Message.__table__,
               models.DeathZoneConversationState.__table__, models.DeathZoneNotification.__table__,
               models.AIRecoveryIntervention.__table__, models.AISuggestionRecord.__table__,
               models.AISuggestionEvent.__table__]
@@ -104,7 +106,22 @@ def test_private_coach_api_and_suggestion_events_are_owner_scoped(ai_db, monkeyp
     b = models.User(username="coach_b", email="coach_b@example.test", hashed_password="x")
     stranger = models.User(username="coach_c", email="coach_c@example.test", hashed_password="x")
     ai_db.add_all([a, b, stranger]); ai_db.flush()
+    a.ai_provider_processing_enabled = True
+    b.ai_provider_processing_enabled = True
+    for user in (a, b):
+        ai_db.add(models.UserProfile(
+            user_id=user.id,
+            date_of_birth=date.today() - timedelta(days=365 * 25),
+            gender="any",
+            city="Test",
+            is_face_verified=True,
+            is_id_verified=True,
+            verification_status="verified",
+        ))
     chat = models.Chat(user1_id=a.id, user2_id=b.id); ai_db.add(chat); ai_db.flush()
+    ai_db.add(models.Match(
+        user1_id=min(a.id, b.id), user2_id=max(a.id, b.id), chat_id=chat.id
+    ))
     for i, text in enumerate(["What do you like?", "I like travel and music." ] * 5):
         ai_db.add(models.Message(chat_id=chat.id, sender_id=a.id if i % 2 == 0 else b.id, content=text))
     intervention = models.AIRecoveryIntervention(chat_id=chat.id, user_id=a.id,
@@ -133,9 +150,9 @@ def test_private_coach_api_and_suggestion_events_are_owner_scoped(ai_db, monkeyp
     with pytest.raises(main.HTTPException) as exc:
         main.get_private_conversation_insights(chat.id, current_user=stranger, db=ai_db)
     assert exc.value.status_code == 403
-    payload = {"event_type": "selected", "event_key": "click-1", "details": {}}
+    payload = main.schemas.AISuggestionEventCreate(event_type="selected", event_key="click-1", details={})
     assert main.track_ai_suggestion_event(record.id, payload, current_user=a, db=ai_db)["ok"] is True
-    sent = {"event_type": "sent", "event_key": "sent-1", "details": {"message_id": sent_message.id}}
+    sent = main.schemas.AISuggestionEventCreate(event_type="sent", event_key="sent-1", details={"message_id": sent_message.id})
     assert main.track_ai_suggestion_event(record.id, sent, current_user=a, db=ai_db)["ok"] is True
     assert ai_db.query(models.AISuggestionEvent).filter_by(suggestion_id=record.id).count() == 2
     with pytest.raises(main.HTTPException) as exc:

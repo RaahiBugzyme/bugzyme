@@ -3,6 +3,7 @@ import json
 
 from app.ai.recovery_strategy import _get
 from app.ai.suggestions import _call_model, _detect_language
+from app.ai.provider_controls import AIProviderConsentRequired, AIProviderUnavailable, sanitize_provider_text
 
 
 class CoachServiceError(RuntimeError):
@@ -78,19 +79,10 @@ def generate_private_coaching(messages: list, own_user_id: int,
     if not isinstance(own_profile, dict):
         return {"available": False, "reason": "missing_profile", "insights": []}
 
-    comm = own_profile.get("communication") or {}
-    mood = own_profile.get("mood") or {}
     shared_context = shared_context or {}
     language = _detect_language("\n".join(_get(item, "content", "") for item in own_messages))
     prompt_data = {
-        "my_recent_messages": [_get(item, "content", "") for item in own_messages],
-        "my_observed_communication_profile": {
-            "style": comm.get("observable_style", "insufficient_data"),
-            "confidence": comm.get("confidence", "low"),
-            "average_words": comm.get("average_words"),
-            "question_rate": comm.get("question_rate"),
-        },
-        "my_recent_mood_cues": {"state": mood.get("state", "uncertain"), "confidence": mood.get("confidence", 0)},
+        "my_recent_messages": [sanitize_provider_text(_get(item, "content", "")) for item in own_messages],
         "shared_conversation_context": {
             "mood": shared_context.get("mood", "uncertain"),
             "topics_both_people_discussed": shared_context.get("shared_topics", [])[:5],
@@ -109,6 +101,8 @@ def generate_private_coaching(messages: list, own_user_id: int,
     ]
     try:
         raw = _call_model(prompt, temperature=0.35, max_tokens=650)
+    except (AIProviderConsentRequired, AIProviderUnavailable):
+        raise
     except ValueError as exc:
         if "GROQ_API_KEY missing" in str(exc):
             raise CoachServiceError("provider_not_configured") from exc

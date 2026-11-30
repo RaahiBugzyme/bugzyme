@@ -1,4 +1,5 @@
 import os
+from datetime import date, timedelta
 
 os.environ.setdefault("SECRET_KEY", "test-secret-key-for-read-receipt-tests-32chars")
 
@@ -11,7 +12,15 @@ from app.main import mark_read
 
 def make_db():
     engine = create_engine("sqlite://")
-    tables = [models.User.__table__, models.Chat.__table__, models.Message.__table__]
+    tables = [
+        models.User.__table__,
+        models.UserProfile.__table__,
+        models.ProfilePhoto.__table__,
+        models.UserBlock.__table__,
+        models.Chat.__table__,
+        models.Match.__table__,
+        models.Message.__table__,
+    ]
     models.Base.metadata.create_all(engine, tables=tables)
     return sessionmaker(bind=engine)()
 
@@ -28,9 +37,25 @@ def test_read_receipt_persists_once_and_only_for_chat_recipient():
     sender = add_user(db, "sender")
     recipient = add_user(db, "recipient")
     outsider = add_user(db, "outsider")
+    birth_date = date.today() - timedelta(days=365 * 25)
+    for user in (sender, recipient):
+        db.add(models.UserProfile(
+            user_id=user.id,
+            date_of_birth=birth_date,
+            gender="any",
+            city="Test",
+            is_face_verified=True,
+            is_id_verified=True,
+            verification_status="verified",
+        ))
     chat = models.Chat(user1_id=sender.id, user2_id=recipient.id)
     db.add(chat)
     db.flush()
+    db.add(models.Match(
+        user1_id=min(sender.id, recipient.id),
+        user2_id=max(sender.id, recipient.id),
+        chat_id=chat.id,
+    ))
     message = models.Message(chat_id=chat.id, sender_id=sender.id, content="Hello")
     db.add(message)
     db.commit()

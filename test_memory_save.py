@@ -1,43 +1,51 @@
+import uuid
 
+import pytest
+
+from app import models
 from app.database import SessionLocal
 from app.ai.memory import save_memory
 from app.models import UserMemory
 
-db = SessionLocal()
 
-try:
-    # Use an existing test user ID from your database.
-    TEST_USER_ID = 1
-    TEST_TEXT = "Testing duplicate memory prevention."
+@pytest.fixture
+def memory_user():
+    with SessionLocal() as db:
+        suffix = uuid.uuid4().hex
+        user = models.User(
+            username=f"memory_save_{suffix[:18]}",
+            email=f"memory_save_{suffix}@example.test",
+            hashed_password="test-only",
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        yield db, user.id
+        db.rollback()
+
+
+def test_save_memory_prevents_duplicate_records(memory_user):
+    db, user_id = memory_user
+    test_text = "Testing duplicate memory prevention."
 
     first = save_memory(
         db=db,
-        user_id=TEST_USER_ID,
-        memory_text=TEST_TEXT,
+        user_id=user_id,
+        memory_text=test_text,
         memory_type="general",
         confidence=0.9,
     )
-
     second = save_memory(
         db=db,
-        user_id=TEST_USER_ID,
-        memory_text=TEST_TEXT,
+        user_id=user_id,
+        memory_text=test_text,
         memory_type="general",
         confidence=0.9,
     )
+    count = db.query(UserMemory).filter(
+        UserMemory.user_id == user_id,
+        UserMemory.memory_text.ilike(test_text),
+    ).count()
 
-    count = (
-        db.query(UserMemory)
-        .filter(
-            UserMemory.user_id == TEST_USER_ID,
-            UserMemory.memory_text.ilike(TEST_TEXT),
-        )
-        .count()
-    )
-
-    print("First memory ID:", first.id)
-    print("Second memory ID:", second.id)
-    print("Matching database records:", count)
-
-finally:
-    db.close()
+    assert first.id == second.id
+    assert count == 1

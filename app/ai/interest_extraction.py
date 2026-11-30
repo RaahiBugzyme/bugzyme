@@ -1,6 +1,7 @@
 import json
 
 from app.ai.extraction import get_groq_client, MODEL_NAME
+from app.ai.provider_controls import provider_completion, sanitize_provider_text
 
 
 def extract_interests(conversation: str) -> dict:
@@ -44,7 +45,7 @@ Both values must be arrays of strings. Return JSON only.
 
     client = get_groq_client()
 
-    response = client.chat.completions.create(
+    response = provider_completion(client,
         model=MODEL_NAME,
         messages=[
             {"role": "system", "content": system_prompt},
@@ -53,7 +54,7 @@ Both values must be arrays of strings. Return JSON only.
                 "content": (
                     "Extract interests from this conversation. "
                     "Preserve speaker attribution.\n\n"
-                    f"<conversation>\n{conversation}\n</conversation>"
+                    f"<conversation>\n{sanitize_provider_text(conversation)}\n</conversation>"
                 ),
             },
         ],
@@ -73,9 +74,7 @@ Both values must be arrays of strings. Return JSON only.
     try:
         data = json.loads(content)
     except json.JSONDecodeError as exc:
-        raise ValueError(
-            f"Groq returned invalid JSON: {content!r}"
-        ) from exc
+        raise ValueError("Groq returned invalid JSON") from exc
 
     result = {}
 

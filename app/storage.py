@@ -35,6 +35,11 @@ ALLOWED_TYPES = {
         "file",
     ),
     ".zip": ("application/zip", "file"),
+    ".webm": ("audio/webm", "voice"),
+    ".ogg": ("audio/ogg", "voice"),
+    ".mp3": ("audio/mpeg", "voice"),
+    ".wav": ("audio/wav", "voice"),
+    ".m4a": ("audio/mp4", "voice"),
 }
 
 _GENERIC_MIME_TYPES = {"", "application/octet-stream", "binary/octet-stream"}
@@ -86,6 +91,13 @@ def _validate_signature(extension: str, sample: bytes) -> None:
         ".docx": lambda data: data.startswith(b"PK\x03\x04"),
         ".xlsx": lambda data: data.startswith(b"PK\x03\x04"),
         ".zip": lambda data: data.startswith((b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")),
+        ".webm": lambda data: data.startswith(b"\x1aE\xdf\xa3"),
+        ".ogg": lambda data: data.startswith(b"OggS"),
+        ".mp3": lambda data: data.startswith(b"ID3") or (
+            len(data) >= 2 and data[0] == 0xff and (data[1] & 0xe0) == 0xe0
+        ),
+        ".wav": lambda data: len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WAVE",
+        ".m4a": lambda data: len(data) >= 12 and data[4:8] == b"ftyp",
     }
     check = signatures.get(extension)
     if check and not check(sample):

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.extraction import get_groq_client, MODEL_NAME
 from app.ai.memory import search_memories, rerank_memories
+from app.ai.provider_controls import provider_completion, sanitize_provider_text
 from app.models import User
 
 
@@ -111,7 +112,7 @@ def _call_model(
             2000,
         )
 
-        response = get_groq_client().chat.completions.create(
+        response = provider_completion(get_groq_client(),
             model=MODEL_NAME,
             messages=messages,
             temperature=temperature,
@@ -576,7 +577,7 @@ def _build_generation_prompts(
     language = _detect_language(transcript)
 
     memory_lines = [
-        f"- {memory['memory_text']}"
+        f"- {sanitize_provider_text(memory['memory_text'])}"
         for memory in memories
         if _clean_text(memory.get("memory_text"))
     ]
@@ -588,11 +589,9 @@ def _build_generation_prompts(
     )
 
     intelligence_context = intelligence_context or {}
-    # Only the requesting participant's observable profile and conversation-
-    # shared evidence enter this prompt. Never serialize the other profile.
-    own_profile = intelligence_context.get("own_profile", {})
+    # Only conversation-derived shared topics are sent; private profile views
+    # stay local to the application.
     shared_topics = intelligence_context.get("shared_topics", [])
-    shared_mood = intelligence_context.get("shared_mood", {})
     recovery_context = recovery_context or {}
 
     system_prompt = f"""
@@ -671,23 +670,13 @@ LATEST MESSAGE TO REPLY TO:
 {speaker}: {latest}
 
 Conversation analysis (helpful only; transcript takes priority):
-{json.dumps(analysis, ensure_ascii=False)}
+{sanitize_provider_text(json.dumps(analysis, ensure_ascii=False))}
 
 Relevant saved memories:
 {memory_context}
 
-Observed writing pattern from this user's own recent messages (light style
-hint only; do not infer personality):
-{json.dumps(writing_style or {}, ensure_ascii=False)}
-
-Additional observable communication cues for this user:
-{json.dumps(own_profile, ensure_ascii=False)}
-
 Conversation-supported shared topics (do not claim a topic is shared unless listed):
 {json.dumps(shared_topics, ensure_ascii=False)}
-
-Uncertain shared tone cues (use only as a light hint):
-{json.dumps(shared_mood, ensure_ascii=False)}
 
 Recovery approach selected from the actual conversation:
 {json.dumps(recovery_context, ensure_ascii=False)}
@@ -1265,7 +1254,21 @@ def suggest_next_messages(
     if not user_name:
         raise ValueError("Requesting user cannot be empty.")
 
-    transcript = _format_history(messages)
+    # Do not send account usernames, message IDs, or timestamps to the model.
+    # Conversation content is labeled only by its relationship to the requester.
+    provider_messages = []
+    for item in messages:
+        speaker, content = _message_parts(item)
+        if isinstance(item, dict) and item.get("sender_id") is not None:
+            is_requester = str(item.get("sender_id")) == str(requesting_user_id)
+        else:
+            is_requester = speaker.casefold() == user_name.casefold()
+        provider_messages.append({
+            "speaker": "You" if is_requester else "Other participant",
+            "content": sanitize_provider_text(content),
+        })
+
+    transcript = _format_history(provider_messages)
 
     recent_transcript = _format_history(messages[-12:])
     language = _detect_language(recent_transcript)
@@ -1287,11 +1290,17 @@ def suggest_next_messages(
     analysis = _analyze_conversation(transcript)
     analysis["detected_language"] = detected_language
 
-    own_messages = [
-        _message_parts(item)[1] for item in messages
-        if _message_parts(item)[0].casefold() == user_name.casefold()
-        and _message_parts(item)[1]
-    ][-12:]
+    own_messages = []
+    for item in messages:
+        speaker, content = _message_parts(item)
+        is_requester = (
+            str(item.get("sender_id")) == str(requesting_user_id)
+            if isinstance(item, dict) and item.get("sender_id") is not None
+            else speaker.casefold() == user_name.casefold()
+        )
+        if is_requester and content:
+            own_messages.append(content)
+    own_messages = own_messages[-12:]
     word_counts = [_word_count(message) for message in own_messages]
     writing_style = {
         "sample_messages": len(own_messages),
@@ -1304,7 +1313,7 @@ def suggest_next_messages(
         transcript=transcript,
         analysis=analysis,
         memories=memories,
-        requesting_user=user_name,
+        requesting_user="You",
         writing_style=writing_style,
         intelligence_context={
             "own_profile": (intelligence or {}).get("participant_views", {}).get(str(requesting_user_id), {}),

@@ -10,8 +10,11 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    JSON,
+    Numeric,
     String,
     Text,
+    Date,
     text,
     UniqueConstraint,
 )
@@ -80,6 +83,22 @@ class User(Base):
     # Personal AI memory is opt-in and private to this account.
     ai_memory_enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     ai_memory_processed_through_message_id = Column(Integer, nullable=True)
+    # Separate explicit consent for sending chat-derived content to Groq.
+    ai_provider_processing_enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+
+    phone_number = Column(
+        String(30),
+        unique=True,
+        index=True,
+        nullable=True,
+    )
+
+    auth_provider = Column(
+        String(30),
+        nullable=False,
+        default="local",
+        server_default=text("'local'"),
+    )
 
     chats_as_user1 = relationship(
         "Chat",
@@ -528,4 +547,189 @@ class AISuggestionEvent(Base):
     event_key = Column(String(100), nullable=False)
     event_type = Column(String(32), nullable=False)
     details_json = Column(Text, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+# ========================================
+# Dating Domain Models
+# ========================================
+
+
+class UserProfile(Base):
+    """Extended dating profile data for each user."""
+    __tablename__ = "user_profiles"
+
+    __table_args__ = (
+        UniqueConstraint("user_id", name="uq_user_profile"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True)
+    date_of_birth = Column(Date, nullable=False)
+    gender = Column(String(30), nullable=False)
+    # Voluntary private field. The dating model uses it only after explicit consent.
+    sexual_orientation = Column(String(30), nullable=True)
+    sexual_orientation_consent = Column(Boolean, nullable=False, server_default=text("false"))
+    sexual_orientation_consent_version = Column(String(40), nullable=True)
+    sexual_orientation_consent_at = Column(DateTime(timezone=True), nullable=True)
+    sexual_orientation_consent_revoked_at = Column(DateTime(timezone=True), nullable=True)
+    # Kept independent from orientation and AI-memory consent; off by default.
+    behavioral_personalization_enabled = Column(Boolean, nullable=False, server_default=text("false"))
+    behavioral_personalization_consent_version = Column(String(40), nullable=True)
+    behavioral_personalization_consent_at = Column(DateTime(timezone=True), nullable=True)
+    behavioral_personalization_consent_revoked_at = Column(DateTime(timezone=True), nullable=True)
+    target_gender_preference = Column(String(30), nullable=False, server_default="any")
+    city = Column(String(60), nullable=False)
+    era = Column(String(20), nullable=False, server_default="genz") # 'genz', 'zillenial', 'millennial'
+    vibe_tag = Column(String(60), nullable=True)             # e.g., 'Situationship', 'Talking stage'
+    match_era_preference = Column(String(20), nullable=False, server_default="any")
+    is_face_verified = Column(Boolean, nullable=False, server_default=text("false"))
+    is_id_verified = Column(Boolean, nullable=False, server_default=text("false"))
+    verification_status = Column(String(20), nullable=False, server_default="unverified") # 'unverified', 'pending', 'verified', 'rejected'
+    profession = Column(String(100), nullable=True)
+    education = Column(String(100), nullable=True)
+    relationship_intentions = Column(String(60), nullable=True)
+    interests = Column(JSON, nullable=True, default=list)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    photos = relationship(
+        "ProfilePhoto",
+        backref="profile",
+        cascade="all, delete-orphan",
+        order_by="ProfilePhoto.display_order",
+        lazy="selectin",
+    )
+
+
+class ProfilePhoto(Base):
+    """Ordered profile pictures associated with a UserProfile."""
+    __tablename__ = "profile_photos"
+
+    __table_args__ = (
+        Index("ix_profile_photos_profile_id", "profile_id"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    profile_id = Column(Integer, ForeignKey("user_profiles.id", ondelete="CASCADE"), nullable=False)
+    storage_key = Column(String(64), nullable=False)
+    photo_url = Column(String(255), nullable=False)
+    display_order = Column(Integer, nullable=False, server_default="0")
+    is_primary = Column(Boolean, nullable=False, server_default=text("false"))
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class Swipe(Base):
+    """User swipe actions (like, pass, superlike)."""
+    __tablename__ = "swipes"
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "target_user_id", name="uq_user_target_swipe"),
+        CheckConstraint("action IN ('like', 'pass', 'superlike')", name="ck_swipe_action_valid"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    target_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    action = Column(String(20), nullable=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class Match(Base):
+    """Confirmed mutual match linked to a chat room."""
+    __tablename__ = "matches"
+
+    __table_args__ = (
+        UniqueConstraint("user1_id", "user2_id", name="uq_match_user_pair"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    user1_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    user2_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    chat_id = Column(Integer, ForeignKey("chats.id", ondelete="CASCADE"), nullable=False, unique=True)
+    compatibility_score = Column(Integer, nullable=False, server_default="85") # 0-100%
+    # Genuine model output is stored separately; compatibility_score remains legacy-only.
+    raw_compatibility_score = Column(Numeric(7, 4), nullable=True)
+    confidence_score = Column(Numeric(7, 4), nullable=True)
+    adjusted_score = Column(Numeric(7, 4), nullable=True)
+    model_version = Column(String(80), nullable=True)
+    eligibility_status = Column(Boolean, nullable=True)
+    eligibility_reason = Column(Text, nullable=True)
+    explanation = Column(JSON, nullable=True)
+    component_scores = Column(JSON, nullable=True)
+    prediction_provenance = Column(String(40), nullable=True, default="legacy", server_default="legacy")
+    calculated_at = Column(DateTime(timezone=True), nullable=True)
+    is_active = Column(Boolean, nullable=False, server_default=text("true"))
+    unmatched_at = Column(DateTime, nullable=True)
+    unmatch_reason = Column(String(100), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class UserBlock(Base):
+    """Blocks one user from another."""
+    __tablename__ = "user_blocks"
+
+    __table_args__ = (
+        UniqueConstraint("blocker_id", "blocked_id", name="uq_blocker_blocked_pair"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    blocker_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    blocked_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class UserReport(Base):
+    """Moderation reports filed by users."""
+    __tablename__ = "user_reports"
+
+    __table_args__ = (
+        Index("ix_user_reports_reporter_id", "reporter_id"),
+        Index("ix_user_reports_reported_id", "reported_id"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    reporter_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    reported_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    reason = Column(String(100), nullable=False)
+    details = Column(Text, nullable=True)
+    status = Column(String(20), nullable=False, server_default="pending") # 'pending', 'reviewed', 'actioned'
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class UserVerification(Base):
+    """Verification history and logs per user."""
+    __tablename__ = "user_verifications"
+
+    __table_args__ = (
+        Index("ix_user_verifications_user_id", "user_id"),
+        CheckConstraint(
+            "status IN ('pending', 'passed', 'failed', 'cancelled')",
+            name="ck_user_verifications_status_valid",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    verification_type = Column(String(30), nullable=False) # 'face', 'id_college', 'id_work', 'id_govt'
+    status = Column(String(20), nullable=False) # 'pending', 'passed', 'failed', 'cancelled'
+    details_json = Column(Text, nullable=True)
+    reviewed_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class AuthVerificationCode(Base):
+    """Secure OTP verification codes and password reset tokens."""
+    __tablename__ = "auth_verification_codes"
+
+    __table_args__ = (
+        Index("ix_auth_codes_identifier_purpose", "identifier", "purpose"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    identifier = Column(String(254), nullable=False, index=True)  # Email or E.164 phone number
+    purpose = Column(String(50), nullable=False)  # 'phone_otp', 'password_reset_otp', 'password_reset_link'
+    code_hash = Column(String(128), nullable=False)  # SHA-256 hash of code/token
+    expires_at = Column(DateTime, nullable=False)
+    used = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    attempts = Column(Integer, nullable=False, default=0, server_default=text("0"))
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
