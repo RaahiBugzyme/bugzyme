@@ -28,7 +28,7 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse, RedirectResponse
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from jose import JWTError, jwt
 from pwdlib import PasswordHash
@@ -2379,6 +2379,7 @@ def login_user(
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
 GOOGLE_REDIRECT_URI = os.environ.get("GOOGLE_REDIRECT_URI", "http://127.0.0.1:5257/api/v1/auth/google/callback")
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "https://bugzyme-frontend.onrender.com")
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
 GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs"
@@ -2401,6 +2402,23 @@ def _generate_reset_token() -> str:
     return secrets.token_urlsafe(32)
 
 
+# In-memory state store for OAuth CSRF protection (use Redis in production)
+_google_oauth_states: dict[str, float] = {}
+
+def _store_google_state(state: str) -> None:
+    _google_oauth_states[state] = time.time()
+
+def _validate_and_consume_google_state(state: str) -> bool:
+    if state not in _google_oauth_states:
+        return False
+    # Expire after 10 minutes
+    if time.time() - _google_oauth_states[state] > 600:
+        _google_oauth_states.pop(state, None)
+        return False
+    _google_oauth_states.pop(state, None)
+    return True
+
+
 @app.get("/api/v1/auth/google/url")
 def google_auth_url(redirect_uri: str | None = None):
     if not GOOGLE_CLIENT_ID:
@@ -2409,15 +2427,17 @@ def google_auth_url(redirect_uri: str | None = None):
             "Google OAuth not configured: set GOOGLE_CLIENT_ID env variable"
         )
     uri = redirect_uri or GOOGLE_REDIRECT_URI
+    state = _generate_reset_token()
+    _store_google_state(state)
     auth_url = (
         "https://accounts.google.com/o/oauth2/v2/auth"
         f"?client_id={GOOGLE_CLIENT_ID}"
         f"&redirect_uri={uri}"
         "&response_type=code"
         "&scope=openid%20email%20profile"
-        f"&state={_generate_reset_token()}"
+        f"&state={state}"
     )
-    return {"authorization_url": auth_url, "state": uri}
+    return {"authorization_url": auth_url, "state": state}
 
 
 @app.get("/api/v1/auth/google/config")
@@ -2571,6 +2591,111 @@ async def google_callback(data: dict, db: Session = Depends(get_db)):
         },
         "is_new_user": is_new_user,
     }
+
+
+@app.get("/api/v1/auth/google/callback")
+async def google_callback_get(
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+    db: Session = Depends(get_db),
+):
+    """Handle Google OAuth authorization code redirect (browser GET)."""
+    # Handle Google error responses
+    if error:
+        frontend_url = FRONTEND_URL or "https://bugzyme-frontend.onrender.com"
+        return RedirectResponse(
+            url=f"{frontend_url}/?auth_error={error}",
+            status_code=302
+        )
+
+    if not code or not state:
+        raise HTTPException(400, "Missing code or state parameter")
+
+    # Validate state (CSRF protection)
+    if not _validate_and_consume_google_state(state):
+        raise HTTPException(400, "Invalid or expired state parameter")
+
+    # Exchange code for tokens
+    if not GOOGLE_CLIENT_SECRET:
+        raise HTTPException(500, "Google OAuth not fully configured: set GOOGLE_CLIENT_SECRET")
+
+    try:
+        tokens = await _exchange_code_for_tokens(code, GOOGLE_REDIRECT_URI)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(400, f"Token exchange failed: {e}")
+
+    id_token = tokens.get("id_token")
+    if not id_token:
+        raise HTTPException(400, "No id_token in token response")
+
+    # Verify id_token with Google's JWKS
+    try:
+        claims = await _verify_google_id_token(id_token)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(401, f"Token verification failed: {e}")
+
+    email = claims.get("email")
+    if not email:
+        raise HTTPException(400, "Email not in id_token")
+
+    # Find or create user
+    user = db.query(models.User).filter(
+        func.lower(models.User.email) == email.lower()
+    ).first()
+
+    is_new_user = False
+    if not user:
+        is_new_user = True
+        username = email.split("@")[0]
+        base_username = username
+        counter = 1
+        while db.query(models.User).filter(models.User.username == username).first():
+            username = f"{base_username}{counter}"
+            counter += 1
+
+        user = models.User(
+            username=username,
+            email=email,
+            hashed_password="",  # No password for OAuth users
+            full_name=claims.get("name"),
+        )
+        db.add(user)
+        db.flush()
+
+        # Create dating profile placeholder
+        dating_profile = models.DatingProfile(
+            user_id=user.id,
+            sex="prefer_not_to_say",
+            orientation="straight",
+            verification_status="unverified",
+        )
+        db.add(dating_profile)
+        db.commit()
+        db.refresh(user)
+
+    # Generate JWT
+    access_token = create_token(user.id)
+
+    # Redirect to frontend with token
+    frontend_url = FRONTEND_URL or "https://bugzyme-frontend.onrender.com"
+    redirect_url = f"{frontend_url}/?token={access_token}&new_user={str(is_new_user).lower()}"
+    
+    response = RedirectResponse(url=redirect_url, status_code=302)
+    # Also set token in HttpOnly cookie for security
+    response.set_cookie(
+        key="raahi_token",
+        value=access_token,
+        httponly=True,
+        secure=True,
+        samesite="lax",
+        max_age=60 * 60 * 24 * 30,  # 30 days
+    )
+    return response
 
 
 @app.post("/api/v1/auth/phone/send-otp")
