@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test tests/apiClient.test.ts tests/chatState.test.ts tests/authRedirect.test.ts tests/datingProfile.test.ts tests/discoverApi.test.ts tests/demoProfilesIntegration.test.ts tests/authFeatures.test.ts tests/profileResponsiveness.test.ts tests/responsiveBatch1.test.ts tests/onboardingListLayout.test.ts tests/dobValidation.test.ts tests/themeAndNavigation.test.ts tests/matchesAvatar.test.ts tests/accountIdentityOwnership.test.ts tests/profilePhotoLifecycle.test.ts tests/discoverFeedSwipe.test.ts tests/safetyBlockReport.test.ts tests/phase5VerificationLocation.test.ts tests/demoLeakageIsolation.test.ts"
+    "test": "node --experimental-strip-types --test tests/apiClient.test.ts tests/chatState.test.ts tests/authRedirect.test.ts tests/datingProfile.test.ts tests/discoverApi.test.ts tests/demoProfilesIntegration.test.ts tests/authFeatures.test.ts tests/profileResponsiveness.test.ts tests/responsiveBatch1.test.ts tests/onboardingListLayout.test.ts tests/dobValidation.test.ts tests/themeAndNavigation.test.ts tests/matchesAvatar.test.ts tests/accountIdentityOwnership.test.ts tests/profilePhotoLifecycle.test.ts tests/discoverFeedSwipe.test.ts tests/safetyBlockReport.test.ts tests/phase5VerificationLocation.test.ts tests/demoLeakageIsolation.test.ts tests/phase7BackendContract.test.ts"
   },
   "dependencies": {
     "react": "^19.2.0",
