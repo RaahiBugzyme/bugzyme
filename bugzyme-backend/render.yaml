@@ -1,0 +1,103 @@
+services:
+  # Backend API - Web Service.
+  # Deployments are manual. Database migrations are operator-run only; this
+  # blueprint intentionally does not execute Alembic against Neon.
+  - type: web
+    name: bugzyme-backend
+    runtime: python
+    branch: main
+    rootDir: bugzyme-backend
+    plan: free
+    autoDeploy: false
+    pythonVersion: "3.13.5"
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: TOKEN_TTL_HOURS
+        value: "24"
+      - key: RAAHI_ENVIRONMENT
+        value: production
+      - key: ALLOWED_ORIGINS
+        value: https://bugzyme-frontend.onrender.com
+      - key: FRONTEND_URL
+        value: https://bugzyme-frontend.onrender.com
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_AUTH_REDIRECT_URI
+        value: https://bugzyme-backend.onrender.com/api/v1/auth/google/callback
+      - key: GOOGLE_REDIRECT_URI
+        value: https://bugzyme-backend.onrender.com/api/v1/auth/google/callback
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        sync: false
+      - key: SMTP_FROM_NAME
+        value: Raahi Dating
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_PHONE_NUMBER
+        sync: false
+      - key: RAAHI_VERIFICATION_REVIEWER_IDS
+        sync: false
+      - key: RAAHI_VERIFICATION_FERNET_KEY
+        sync: false
+      - key: RAAHI_VERIFICATION_STORAGE_DIR
+        value: storage/private_verification
+      # Operator-only migration target identity. RAAHI_PRODUCTION_MIGRATIONS
+      # stays disabled in the running service and is enabled only in a manual
+      # migration shell after backup and explicit approval.
+      - key: RAAHI_PRODUCTION_MIGRATIONS
+        value: disabled
+      - key: RAAHI_PRODUCTION_ALEMBIC_DATABASE_URL
+        sync: false
+      - key: RAAHI_PRODUCTION_DB_HOST
+        sync: false
+      - key: RAAHI_PRODUCTION_DB_NAME
+        sync: false
+      - key: RAAHI_PRODUCTION_DB_USER
+        sync: false
+      - key: RAAHI_PRODUCTION_DB_ROLE
+        sync: false
+
+  # Existing Purple/Pink React UI. No UI source or theme changes are made.
+  - type: static
+    name: bugzyme-frontend
+    runtime: node
+    branch: main
+    rootDir: raahi-frontend
+    plan: free
+    autoDeploy: false
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: "22.14.0"
+      - key: VITE_API_BASE_URL
+        value: https://bugzyme-backend.onrender.com
+      - key: VITE_ENABLE_DEMO_MODE
+        value: "false"

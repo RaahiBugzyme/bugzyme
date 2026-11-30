@@ -25,6 +25,9 @@ _application_database_name = None
 if _application_url_value:
     from sqlalchemy.engine import make_url
     _application_database_name = make_url(_application_url_value).database
+    # Preserve the original application target separately from the test override.
+    # Helpers such as enforce_test_environment() need it to prove isolation.
+    os.environ["RAAHI_APPLICATION_DATABASE_URL"] = _application_url_value
 
 # The test URL replaces DATABASE_URL before any test module can import app.database.
 os.environ["RAAHI_TEST_MODE"] = "1"
@@ -71,8 +74,12 @@ def pytest_report_header():
 
 @pytest.fixture(autouse=True)
 def clean_dedicated_test_database():
-    """Clear committed rows after each test, guarded to the named test DB."""
-    from app import database
+    """Create schema and clear committed rows only on the named test DB."""
+    from app import database, models
+
+    # The application no longer performs DDL at startup. Tests own schema setup
+    # on this explicitly validated disposable database.
+    models.Base.metadata.create_all(bind=database.engine)
 
     yield
 

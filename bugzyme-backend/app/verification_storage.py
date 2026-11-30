@@ -22,13 +22,14 @@ class EvidenceConfigurationError(RuntimeError):
 
 
 def reviewer_user_ids() -> set[int]:
-    """Read reviewer account IDs from operator-managed server configuration."""
+    """Read reviewer account IDs from operator-managed server configuration.
+
+    The verification workflow fails closed: no default reviewer is available in
+    any environment. Tests and local development must configure explicit IDs.
+    """
     raw_ids = os.getenv("RAAHI_VERIFICATION_REVIEWER_IDS", "").strip()
     if not raw_ids:
-        # In non-production environments, provide default administrator ID 1 so verification workflow is testable
-        if os.getenv("ENVIRONMENT", "development").lower() != "production":
-            return {1}
-        return set()
+        raise EvidenceConfigurationError("Verification review is not configured")
 
     values = [value.strip() for value in raw_ids.split(",")]
     if any(not value.isdecimal() or int(value) < 1 for value in values):
@@ -39,11 +40,7 @@ def reviewer_user_ids() -> set[int]:
 def _fernet() -> Fernet:
     key = os.getenv("RAAHI_VERIFICATION_FERNET_KEY", "").strip()
     if not key:
-        # In non-production environments, provide deterministic dev fernet key
-        if os.getenv("ENVIRONMENT", "development").lower() != "production":
-            key = "ZjhfS1lZWTB5Q09xM3h5TFRhTWRnNHBhZXl4QnBhSms="
-        else:
-            raise EvidenceConfigurationError("Verification encryption is not configured")
+        raise EvidenceConfigurationError("Verification encryption is not configured")
     try:
         return Fernet(key.encode("ascii"))
     except (ValueError, UnicodeEncodeError) as exc:

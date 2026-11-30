@@ -29,12 +29,12 @@ def validate_production_database_url(
     expected_username: str | None,
     expected_role: str | None,
 ) -> URL:
-    """Validate a narrowly allowlisted Supabase URL before opening a connection.
+    """Validate a narrowly allowlisted production URL before opening a connection.
 
-    The expected identity is supplied independently from the URL. No wildcard
-    host matching is used, and only a TLS-enabled sslmode query parameter is
-    accepted. The URL itself must be provided through the dedicated production
-    Alembic variable, never inferred from the application .env.
+    Both Supabase and Neon are supported, but only when the exact host, database,
+    login, role and TLS mode are supplied independently from the URL. No wildcard
+    host matching is used. The URL must come from the dedicated production
+    Alembic variable, never from the application .env.
     """
     if not all((expected_host, expected_database, expected_username, expected_role)):
         raise ValueError("Production database identity is incomplete")
@@ -47,11 +47,13 @@ def validate_production_database_url(
 
     host = (url.host or "").rstrip(".").casefold()
     expected_host_normalized = (expected_host or "").rstrip(".").casefold()
-    if not (
-        host == expected_host_normalized
-        and (host.endswith(".supabase.com") or host.endswith(".supabase.co"))
-    ):
-        raise ValueError("Production database host is not the exact approved Supabase host")
+    approved_provider = (
+        host.endswith(".supabase.com")
+        or host.endswith(".supabase.co")
+        or host.endswith(".neon.tech")
+    )
+    if not (host == expected_host_normalized and approved_provider):
+        raise ValueError("Production database host is not the exact approved Supabase or Neon host")
     if url.drivername != "postgresql+psycopg2":
         raise ValueError("Production database URL must use postgresql+psycopg2")
     if url.database != expected_database:
@@ -279,7 +281,9 @@ def enforce_test_environment(backend_root=None) -> URL:
     load_dotenv(root / ".env", override=False)
     load_dotenv(root / ".env.test", override=False)
 
-    app_url = os.getenv("DATABASE_URL")
+    # conftest.py preserves the pre-override application URL separately. Without
+    # this, the explicit test override would make app_url and test_url identical.
+    app_url = os.getenv("RAAHI_APPLICATION_DATABASE_URL") or os.getenv("DATABASE_URL")
     if not app_url and (root / ".env").exists():
         app_url = dotenv_values(root / ".env").get("DATABASE_URL")
     test_url = os.getenv("TEST_DATABASE_URL")

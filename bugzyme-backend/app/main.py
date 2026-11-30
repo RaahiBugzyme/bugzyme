@@ -76,20 +76,29 @@ TOKEN_TTL_HOURS = int(os.getenv("TOKEN_TTL_HOURS", "24"))
 
 PRODUCTION_MODE = os.getenv("RAAHI_ENVIRONMENT", "development").strip().lower() == "production"
 
-_raw_origins = [
-    o.strip()
-    for o in os.getenv("ALLOWED_ORIGINS", "*").split(",")
-    if o.strip()
-]
-ALLOWED_ORIGINS = []
-for origin in _raw_origins:
-    ALLOWED_ORIGINS.append(origin)
-    if not PRODUCTION_MODE:
-        if origin.startswith("http://localhost:"):
-            ALLOWED_ORIGINS.append(origin.replace("http://localhost:", "http://127.0.0.1:"))
-        elif origin.startswith("http://127.0.0.1:"):
-            ALLOWED_ORIGINS.append(origin.replace("http://127.0.0.1:", "http://localhost:"))
-ALLOWED_ORIGINS = sorted(list(dict.fromkeys(ALLOWED_ORIGINS)))
+def resolve_allowed_origins(production_mode: bool) -> list[str]:
+    """Resolve CORS origins, refusing wildcard configuration in production."""
+    raw_origins = [
+        origin.strip()
+        for origin in os.getenv("ALLOWED_ORIGINS", "*").split(",")
+        if origin.strip()
+    ]
+    if production_mode and (not raw_origins or "*" in raw_origins):
+        raise RuntimeError(
+            "ALLOWED_ORIGINS must contain explicit frontend origins in production."
+        )
+    allowed = []
+    for origin in raw_origins:
+        allowed.append(origin)
+        if not production_mode:
+            if origin.startswith("http://localhost:"):
+                allowed.append(origin.replace("http://localhost:", "http://127.0.0.1:"))
+            elif origin.startswith("http://127.0.0.1:"):
+                allowed.append(origin.replace("http://127.0.0.1:", "http://localhost:"))
+    return sorted(set(allowed))
+
+
+ALLOWED_ORIGINS = resolve_allowed_origins(PRODUCTION_MODE)
 
 IDLE_TIMEOUT = 70
 ALLOWED_MESSAGE_REACTIONS = frozenset({"❤️", "😂", "👍", "🔥", "😮", "😢"})
@@ -308,25 +317,8 @@ def ensure_auth_schema(connection):
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    if PRODUCTION_MODE:
-        logger.info(
-            "Production schema is managed by Alembic; skipping startup schema and data mutations"
-        )
-    else:
-        Base.metadata.create_all(bind=engine)
-
-        with engine.connect() as connection:
-            ensure_message_schema_columns(connection)
-            ensure_user_profile_columns(connection)
-            ensure_auth_schema(connection)
-
-        with SessionLocal() as db:
-            db.query(models.User).update(
-                {models.User.is_online: False},
-                synchronize_session=False
-            )
-            db.commit()
-
+    """Application startup must never create or mutate database schema."""
+    logger.info("Schema is managed by Alembic; application startup performs no DDL")
     yield
 
 

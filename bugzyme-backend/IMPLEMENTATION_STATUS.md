@@ -32,7 +32,36 @@ Remaining Phase 0 risk:
 
 ### Phase 1 — Foundation hardening and clean installability
 
-Status: IN PROGRESS
+Status: COMPLETE
+
+Files changed:
+- `requirements.txt` — added `google-auth`, `google-genai`, `httpx`, `Pillow`; pinned `websockets==16.1.1` to satisfy `google-genai`.
+- `app/core/config.py` — removed the hard-coded secret default; added explicit environment, CORS, Gemini, Instagram, SMTP, Twilio, and verification settings.
+- `app/verification_storage.py` — removed fail-open reviewer ID and Fernet key fallbacks; the workflow now fails closed in every environment.
+- `app/main.py` — production CORS rejects wildcard origins; application startup performs no DDL or data mutation.
+- `app/database.py` — normalizes provider-style PostgreSQL URLs to the pinned `psycopg2` driver.
+- `app/db_safety.py` — exact-identity production guard now supports Neon as well as Supabase; test isolation preserves the original application URL separately.
+- `conftest.py` — creates schema only on the validated disposable PostgreSQL database now that startup no longer performs DDL.
+- `.env.example` — documents Neon, explicit CORS, provider keys, and operator-only migration variables without secret values.
+- `render.yaml` — manual-deploy blueprint using Render secrets, explicit CORS, health check, no automatic Alembic migration, and both backend and frontend services.
+- `test_environment_hardening.py`, `test_render_config.py`, `test_verification_storage.py` — regression coverage for dependency normalization, Neon target drift, fail-closed verification, no startup DDL, and manual-deploy blueprint constraints.
+
+Functionality:
+- Frontend API contracts and response shapes are unchanged.
+- Google auth, OTP, verification, AI, chat, swipe/match, and profile features remain available behind their existing explicit configuration.
+- No production access, migration, or deployment was performed.
+
+Tests:
+- Targeted Phase 1 and safety tests: 47 passed, 0 failed (57 subtests passed).
+- Full backend suite: 636 passed, 20 failed, 2 skipped.
+- Baseline comparison on the same disposable PostgreSQL setup: 609 passed, 21 failed, 2 skipped, with one additional collection error in `test_milestone3_regression.py` that is resolved by the current test isolation fix. All 20 remaining failures reproduce on baseline; one baseline verification-status failure now passes.
+- `pip check`: no broken requirements after pinning `websockets==16.1.1`.
+- `pip install --dry-run -r requirements.txt`: resolver completed without conflicts.
+
+Remaining issues carried into later phases:
+- Twenty pre-existing test failures remain in AI fixture setup, DatingML manifest drift, and verification-gated feed/swipe/profile tests.
+- Exact Neon host/database/role identity and Render secret values remain operator-managed and were not read or written.
+- Render dashboard Auto Deploy still requires an operator check before cutover; the new blueprint declares `autoDeploy: false`.
 
 ### Phases 2–9
 
@@ -40,4 +69,5 @@ Status: NOT STARTED
 
 ## Change log
 
-- No backend source/config changes made before Phase 1.
+- Phase 0 recorded the baseline and repository verification.
+- Phase 1 hardened configuration, verification fail-closed behavior, startup safety, database URL handling, dependency declarations, and the Render blueprint.

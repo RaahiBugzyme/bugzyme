@@ -10,6 +10,25 @@ from app import verification_storage
 def configure_storage(monkeypatch, tmp_path):
     monkeypatch.setenv("RAAHI_VERIFICATION_FERNET_KEY", Fernet.generate_key().decode())
     monkeypatch.setenv("RAAHI_VERIFICATION_STORAGE_DIR", str(tmp_path))
+    monkeypatch.setenv("RAAHI_VERIFICATION_REVIEWER_IDS", "1")
+
+
+def test_verification_workflow_fails_closed_without_explicit_configuration(monkeypatch, tmp_path):
+    monkeypatch.delenv("RAAHI_VERIFICATION_REVIEWER_IDS", raising=False)
+    monkeypatch.delenv("RAAHI_VERIFICATION_FERNET_KEY", raising=False)
+    monkeypatch.setenv("RAAHI_VERIFICATION_STORAGE_DIR", str(tmp_path))
+
+    assert verification_storage.workflow_available() is False
+    with pytest.raises(verification_storage.EvidenceConfigurationError):
+        verification_storage.require_workflow_configuration()
+
+
+def test_default_reviewer_identity_is_never_assumed(monkeypatch, tmp_path):
+    configure_storage(monkeypatch, tmp_path)
+    monkeypatch.delenv("RAAHI_VERIFICATION_REVIEWER_IDS", raising=False)
+
+    with pytest.raises(verification_storage.EvidenceConfigurationError):
+        verification_storage.reviewer_user_ids()
 
 
 def test_evidence_is_encrypted_private_and_deletable(monkeypatch, tmp_path):
