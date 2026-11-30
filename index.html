@@ -1957,7 +1957,7 @@ async function submitAuth(){
 async function boot(){
   chatLoadSessionGeneration++;
   DELETED_CHAT_IDS.clear();
-  AUTH.me = await api('/me');
+  AUTH.me = await api('/api/v1/profile/me');
   const av = avatarFor(AUTH.me.username);
   APP.avatar.initials = av.initials;
   connectWS();
@@ -2269,7 +2269,7 @@ async function saveMyProfile(){
   if (button){ button.disabled = true; }
   setProfileSaveStatus('Saving...', 'saving');
   try {
-    const saved = await api('/me', { method:'PATCH', body: JSON.stringify({ full_name, bio }) });
+    const saved = await api('/api/v1/profile/me', { method:'PATCH', body: JSON.stringify({ full_name, bio }) });
     AUTH.me = saved;
     syncProfileFields();
     setProfileSaveStatus('Profile saved.', 'success');
@@ -2323,7 +2323,7 @@ async function toggleAIMemory(){
   if (!AUTH.me) return;
   const enabled = !AUTH.me.ai_memory_enabled;
   try {
-    AUTH.me = await api('/me', { method:'PATCH', body: JSON.stringify({ ai_memory_enabled: enabled }) });
+    AUTH.me = await api('/api/v1/profile/me', { method:'PATCH', body: JSON.stringify({ ai_memory_enabled: enabled }) });
     syncProfileFields();
     if (enabled) await loadAIMemories();
     else {
@@ -5103,7 +5103,7 @@ async function loadProfilePhotos(){
 
 async function loadVerificationStatus(){
   try {
-    const status = await api('/verification/status');
+    const status = await api('/api/v1/verification/status');
     renderVerificationStatus(status);
   } catch(err){
     console.warn('Failed to load verification status:', err);
@@ -5159,7 +5159,7 @@ async function uploadProfilePhoto(file) {
   formData.append('file', file);
   
   try {
-    const result = await api('/profile/photos', {
+    const result = await api('/api/v1/profile/photos', {
       method: 'POST',
       body: formData,
       isForm: true,
