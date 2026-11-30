@@ -4873,6 +4873,374 @@ async def report_user(
     }
 
 
+# ===== ONKAR FRONTEND COMPATIBILITY ENDPOINTS =====
+
+@app.post("/api/v1/blocks")
+async def block_user_onkar(
+    payload: dict,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Alias for /api/v1/block/{user_id} - Onkar uses /api/v1/blocks POST"""
+    user_id = payload.get("user_id") or payload.get("blocked_id")
+    if not user_id:
+        raise HTTPException(400, "user_id is required")
+    if current_user.id == user_id:
+        raise HTTPException(400, "You cannot block yourself")
+    existing = db.query(models.Block).filter(
+        models.Block.blocker_id == current_user.id,
+        models.Block.blocked_id == user_id,
+    ).first()
+    if existing:
+        return {"blocked": True, "blocked_user_id": user_id}
+    block = models.Block(blocker_id=current_user.id, blocked_id=user_id)
+    db.add(block)
+    db.commit()
+    return {"blocked": True, "blocked_user_id": user_id}
+
+
+@app.get("/api/v1/blocks")
+async def list_blocked_users_onkar(
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Alias for /api/v1/blocked - Onkar uses /api/v1/blocks GET"""
+    blocks = db.query(models.Block).filter(
+        models.Block.blocker_id == current_user.id,
+    ).all()
+    blocked_ids = [b.blocked_id for b in blocks]
+    if not blocked_ids:
+        return {"blocked_users": []}
+    users = db.query(models.User).filter(
+        models.User.id.in_(blocked_ids)
+    ).all()
+    return {
+        "blocked_users": [
+            {
+                "id": u.id,
+                "username": u.username,
+                "full_name": u.full_name,
+                "email": u.email,
+            }
+            for u in users
+        ]
+    }
+
+
+@app.delete("/api/v1/blocks/{blocked_id}")
+async def unblock_user_onkar(
+    blocked_id: int,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Alias for /api/v1/block/{user_id} DELETE - Onkar uses /api/v1/blocks/{id} DELETE"""
+    block = db.query(models.Block).filter(
+        models.Block.blocker_id == current_user.id,
+        models.Block.blocked_id == blocked_id,
+    ).first()
+    if not block:
+        raise HTTPException(404, "Block not found")
+    db.delete(block)
+    db.commit()
+    return {"blocked": False, "blocked_user_id": blocked_id}
+
+
+@app.post("/api/v1/reports")
+async def report_user_onkar(
+    report: dict,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Alias for /api/v1/report - Onkar uses /api/v1/reports POST"""
+    reported_user_id = report.get("reported_user_id") or report.get("user_id")
+    reported_message_id = report.get("reported_message_id")
+    reason = report.get("reason")
+    description = report.get("description")
+
+    if not reason:
+        raise HTTPException(400, "reason is required")
+
+    if not reported_user_id and not reported_message_id:
+        raise HTTPException(400, "reported_user_id or reported_message_id is required")
+
+    if reported_user_id:
+        target = db.get(models.User, reported_user_id)
+        if not target:
+            raise HTTPException(404, "Reported user not found")
+
+    rec = models.Report(
+        reporter_id=current_user.id,
+        reported_user_id=reported_user_id,
+        reported_message_id=reported_message_id,
+        reason=reason,
+        description=description,
+        status="open",
+    )
+    db.add(rec)
+    db.commit()
+    db.refresh(rec)
+
+    return {
+        "report_id": rec.id,
+        "status": rec.status,
+        "created_at": rec.created_at.isoformat() if rec.created_at else None,
+    }
+
+
+@app.get("/api/v1/matches")
+async def list_matches_onkar(
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    """Alias for /chats - Onkar uses /api/v1/matches"""
+    my_id = current_user.id
+    chats = db.query(models.Chat).filter(
+        or_(
+            models.Chat.user1_id == my_id,
+            models.Chat.user2_id == my_id
+        )
+    ).all()
+
+    if not chats:
+        return {"matches": [], "total": 0, "limit": limit, "offset": offset}
+
+    chat_ids = [chat.id for chat in chats]
+
+    latest_ids = dict(
+        db.query(
+            models.Message.chat_id,
+            func.max(models.Message.id)
+        )
+        .filter(
+            models.Message.chat_id.in_(chat_ids),
+            models.Message.is_deleted.is_not(True)
+        )
+        .group_by(models.Message.chat_id)
+        .all()
+    )
+
+    latest_messages = {}
+    if latest_ids:
+        latest_messages = {
+            message.chat_id: message
+            for message in db.query(models.Message)
+            .filter(models.Message.id.in_(list(latest_ids.values())))
+            .all()
+        }
+
+    unread = dict(
+        db.query(
+            models.Message.chat_id,
+            func.count(models.Message.id)
+        )
+        .filter(
+            models.Message.chat_id.in_(chat_ids),
+            models.Message.sender_id != my_id,
+            models.Message.is_read.is_not(True),
+            models.Message.is_deleted.is_not(True)
+        )
+        .group_by(models.Message.chat_id)
+        .all()
+    )
+
+    partner_ids = {
+        other_user(chat, my_id)
+        for chat in chats
+    }
+
+    users = {
+        user.id: user
+        for user in db.query(models.User)
+        .filter(models.User.id.in_(partner_ids))
+        .all()
+    }
+
+    result = []
+    for chat in chats:
+        partner = users.get(other_user(chat, my_id))
+        if not partner:
+            continue
+
+        last_message = latest_messages.get(chat.id)
+
+        result.append({
+            "match_id": chat.id,
+            "user": {
+                "id": partner.id,
+                "username": partner.username,
+                "full_name": partner.full_name,
+                "bio": partner.bio,
+                "is_online": manager.is_online(partner.id) and partner.activity_status_enabled,
+                "last_seen": partner.last_seen.isoformat() if partner.last_seen else None,
+            },
+            "last_message": (
+                {
+                    "id": last_message.id,
+                    "chat_id": last_message.chat_id,
+                    "sender_id": last_message.sender_id,
+                    "content": last_message.content,
+                    "created_at": last_message.created_at.isoformat() if last_message.created_at else None,
+                    "is_read": last_message.is_read,
+                }
+                if last_message
+                else None
+            ),
+            "unread_count": unread.get(chat.id, 0),
+        })
+
+    result.sort(
+        key=lambda m: m["last_message"]["id"] if m["last_message"] else 0,
+        reverse=True
+    )
+
+    return {
+        "matches": result[offset:offset+limit],
+        "total": len(result),
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+@app.get("/api/v1/matches/{match_id}")
+async def get_match_onkar(
+    match_id: int,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Alias for chat detail - Onkar uses /api/v1/matches/{id}"""
+    chat = db.get(models.Chat, match_id)
+    if not chat or current_user.id not in (chat.user1_id, chat.user2_id):
+        raise HTTPException(404, "Match not found")
+
+    partner_id = other_user(chat, current_user.id)
+    partner = db.get(models.User, partner_id)
+    if not partner:
+        raise HTTPException(404, "Partner not found")
+
+    # Get latest message
+    last_message = db.query(models.Message).filter(
+        models.Message.chat_id == match_id,
+        models.Message.is_deleted.is_not(True)
+    ).order_by(models.Message.id.desc()).first()
+
+    unread_count = db.query(models.Message).filter(
+        models.Message.chat_id == match_id,
+        models.Message.sender_id == partner_id,
+        models.Message.is_read.is_not(True),
+        models.Message.is_deleted.is_not(True)
+    ).count()
+
+    return {
+        "match_id": chat.id,
+        "user": {
+            "id": partner.id,
+            "username": partner.username,
+            "full_name": partner.full_name,
+            "bio": partner.bio,
+            "is_online": manager.is_online(partner.id) and partner.activity_status_enabled,
+            "last_seen": partner.last_seen.isoformat() if partner.last_seen else None,
+        },
+        "last_message": (
+            {
+                "id": last_message.id,
+                "chat_id": last_message.chat_id,
+                "sender_id": last_message.sender_id,
+                "content": last_message.content,
+                "created_at": last_message.created_at.isoformat() if last_message.created_at else None,
+                "is_read": last_message.is_read,
+            }
+            if last_message
+            else None
+        ),
+        "unread_count": unread_count,
+    }
+
+
+@app.post("/api/v1/swipe")
+async def swipe_onkar(
+    payload: dict,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Handle swipe actions - Onkar uses /api/v1/swipe"""
+    target_user_id = payload.get("user_id") or payload.get("target_user_id")
+    action = payload.get("action") or payload.get("direction")  # "like", "pass", "superlike"
+    
+    if not target_user_id:
+        raise HTTPException(400, "user_id is required")
+    if not action:
+        raise HTTPException(400, "action is required")
+    
+    # For now, create a chat if action is "like"
+    if action in ("like", "superlike"):
+        if current_user.id == target_user_id:
+            raise HTTPException(400, "You cannot swipe on yourself")
+        
+        target = db.get(models.User, target_user_id)
+        if not target:
+            raise HTTPException(404, "User not found")
+        
+        existing = find_chat(db, current_user.id, target_user_id)
+        if existing:
+            return {"matched": True, "match_id": existing.id, "chat_id": existing.id}
+        
+        new_chat = models.Chat(user1_id=current_user.id, user2_id=target_user_id)
+        db.add(new_chat)
+        db.commit()
+        db.refresh(new_chat)
+        
+        return {"matched": True, "match_id": new_chat.id, "chat_id": new_chat.id}
+    
+    return {"matched": False, "action": action}
+
+
+@app.delete("/me")
+async def delete_account_onkar(
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Delete current user's account - Onkar uses DELETE /me"""
+    # Delete user's blocks
+    db.query(models.Block).filter(
+        or_(
+            models.Block.blocker_id == current_user.id,
+            models.Block.blocked_id == current_user.id,
+        )
+    ).delete(synchronize_session=False)
+    
+    # Delete user's reports
+    db.query(models.Report).filter(
+        models.Report.reporter_id == current_user.id
+    ).delete(synchronize_session=False)
+    
+    # Delete user's messages (soft delete)
+    db.query(models.Message).filter(
+        models.Message.sender_id == current_user.id
+    ).update({models.Message.is_deleted: True}, synchronize_session=False)
+    
+    # Delete user's chats (mark as deleted by user)
+    chats = db.query(models.Chat).filter(
+        or_(
+            models.Chat.user1_id == current_user.id,
+            models.Chat.user2_id == current_user.id
+        )
+    ).all()
+    for chat in chats:
+        if chat.user1_id == current_user.id:
+            chat.deleted_by_user1 = True
+        else:
+            chat.deleted_by_user2 = True
+    
+    # Delete user
+    db.delete(current_user)
+    db.commit()
+    
+    return {"deleted": True, "user_id": current_user.id}
+
+
+
 @app.post("/api/v1/auth/email/send-verification")
 async def send_email_verification(
     current_user: models.User = Depends(get_current_user),
