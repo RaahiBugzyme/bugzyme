@@ -155,7 +155,37 @@ Remaining issues carried into later phases:
 - Production migration identity values, backups, and operator authorization remain prerequisites; no production migration, deployment, or destructive operation was performed.
 - Render dashboard Auto Deploy still requires an operator check before cutover.
 
-### Phases 5–9
+### Phase 5 — AI and DatingML integration
+
+Status: COMPLETE
+
+Files changed:
+- `app/ai/memory.py` — removed the eager `sentence_transformers` import, made embedding and reranker model loading lazy and opt-in via `ENABLE_HEAVY_AI`, added a user-scoped lexical fallback when embeddings are disabled, and preserved provider-text sanitization.
+- `test_ai_memory_lazy_loading.py` — 4 new regression tests for disabled-by-default loading, lazy one-time loading when enabled, user-scoped memory search without embeddings, and the retained sanitization guard.
+- `app/services/dating_ml_model/` — synced the DatingML V3 package from the authoritative deployed tree, including Gemini preference interpretation, standardized Google interest provider, extended preference handling, richer search intent, updated gazetteer/evaluation data, restored repository and service APIs, and their package tests.
+- `config.json` and `external_interests.py` — intentionally retain the hardened canonical behavior: synthetic interest weight remains `0.0`, and mock-provider metadata helpers do not weaken consent or validation.
+- `app/services/dating_ml_model/service.py` — exposes `check_eligibility` by appending to the class instead of editing the v2.1.0 core prefix, preserving the byte-level append-only regression guard.
+- `dating_ml_model.source_manifest.json` — recomputed for the final reviewed package; the exact file-by-file hash guard remains enabled.
+- `test_ai_coach_api.py`, `test_ai_notification_state.py`, `test_ai_part2.py`, `test_read_receipts.py` — added the `ProfilePhoto` table to lightweight SQLite fixtures so relationship loads do not fail on a missing table.
+
+Functionality:
+- Heavyweight local ML models are no longer imported at backend startup; Render's low-memory default keeps them disabled unless an operator explicitly opts in.
+- Memory save, search, and reranking remain functional without embeddings, stay strictly user-scoped, and retain sanitization of provider-supplied text.
+- DatingML V3's Gemini/Google preference and search-intent functionality is restored while synthetic interests remain disabled and all consent/validation guards are preserved.
+- The original DatingML compatibility engine, golden predictions, and append-only module sections remain byte-identical to the validated v2.1.0 baseline.
+
+Tests:
+- New Phase 5 lazy-AI regression suite: 4 passed, 0 failed.
+- Targeted AI, memory, DatingML, and fixture suite: 47 passed, 0 failed.
+- Full backend suite: 678 passed, 7 failed, 2 skipped, 76 subtests passed. The seven remaining failures are the pre-existing milestone3 tests that expect verification to be a hard feed/swipe gate; canonical trust-badge discovery behavior was deliberately left unchanged.
+- `python3 -m compileall` passed for the DatingML package and `app/ai/memory.py`.
+
+Remaining issues carried into later phases:
+- The seven pre-existing verification-gating tests remain; changing them would silently reverse the established product decision that verification is a trust badge rather than a hard discovery gate.
+- Provider API keys, Gemini/Google credentials, and `ENABLE_HEAVY_AI` remain operator-managed; no real secret was read, printed, or committed.
+- No production database, deployment, or provider API was contacted.
+
+### Phases 6–9
 
 Status: NOT STARTED
 
@@ -166,3 +196,4 @@ Status: NOT STARTED
 - Phase 2 aligned the Alembic chain with ORM metadata and extended migration target/safety testing.
 - Phase 3 removed the production auth bypass and runtime DDL, hardened OAuth redirects and one-time codes, and stabilized private evidence paths.
 - Phase 4 made verification fail-closed end to end, enforced the status vocabulary, recalculated trust flags from final decisions, fixed evidence cleanup on account deletion, and added regression coverage.
+- Phase 5 made heavy AI memory models lazy and opt-in, restored DatingML V3 functionality without weakening consent, preserved the v2.1.0 byte-level guards, and repaired stale lightweight SQLite fixtures.
