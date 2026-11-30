@@ -211,7 +211,33 @@ Remaining issues carried into later phases:
 - The seven pre-existing verification-gating tests remain unchanged for the established trust-badge product decision.
 - No production database, deployment, provider API, or Render setting was touched.
 
-### Phases 7–9
+### Phase 7 — End-to-end integration testing
+
+Status: COMPLETE
+
+Files changed:
+- `contracts/frontend_backend_contract.json` — identical shared manifest on the independent `backend` and `frontend` branches, covering 43 HTTP/WebSocket paths used by the Raahi UI.
+- `test_phase7_e2e_contract.py` — backend tests that compare the manifest with the live OpenAPI document and WebSocket routes, verify `/health` is live, verify protected feed access returns the frontend-compatible `detail` error contract, and verify `/openapi.json` is served.
+- `frontend/package.json` and `frontend/tests/phase7BackendContract.test.ts` — frontend tests that validate the shared manifest, assert every contracted path is referenced by the frontend API layer, and exercise representative feed/swipe/verification wrappers with mocked responses.
+
+Functionality:
+- The separated branches now share one explicit API surface definition without merging their code or history.
+- Backend route drift is caught against the same manifest the frontend tests consume.
+- Frontend wrapper URLs, query parameters, JSON bodies, auth headers, and WebSocket routing are verified in one focused suite.
+- No product behavior, verification gating, consent rule, or deployment setting was changed.
+
+Tests:
+- Backend Phase 7 targeted suite: 4 passed, 0 failed.
+- Frontend Phase 7 targeted suite: 3 passed, 0 failed.
+- Full backend suite: 692 passed, 7 failed, 2 skipped, 76 subtests passed. The seven failures remain the pre-existing milestone3 verification-gating tests; no new failure was introduced.
+- Full frontend suite: 157 passed, 0 failed; frontend build passed.
+
+Remaining issues carried into later phases:
+- The shared contract is intentionally duplicated across the two independent branches; cross-branch identity was verified during Phase 7 and must be rechecked if either side changes.
+- The seven pre-existing verification-gating tests remain unchanged for the established trust-badge product decision.
+- No production database, deployment, provider API, or Render setting was touched.
+
+### Phases 8–9
 
 Status: NOT STARTED
 
@@ -224,3 +250,4 @@ Status: NOT STARTED
 - Phase 4 made verification fail-closed end to end, enforced the status vocabulary, recalculated trust flags from final decisions, fixed evidence cleanup on account deletion, and added regression coverage.
 - Phase 5 made heavy AI memory models lazy and opt-in, restored DatingML V3 functionality without weakening consent, preserved the v2.1.0 byte-level guards, and repaired stale lightweight SQLite fixtures.
 - Phase 6 capped request bodies, bounded database connection pools, declared the new safe limits in the Render blueprint, and added fail-closed regression coverage.
+- Phase 7 added a shared frontend/backend API contract with end-to-end route, wrapper, auth-boundary, and OpenAPI verification on both independent branches.
