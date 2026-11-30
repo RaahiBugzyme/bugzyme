@@ -15,6 +15,7 @@ def make_db():
     tables = [
         models.User.__table__,
         models.UserProfile.__table__,
+        models.ProfilePhoto.__table__,
         models.UserBlock.__table__,
         models.Chat.__table__,
         models.Match.__table__,

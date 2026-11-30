@@ -15,8 +15,9 @@ from app.ai.strategy_performance import summarize_strategy_performance
 @pytest.fixture
 def ai_db():
     engine = create_engine("sqlite://")
-    tables = [models.User.__table__, models.UserProfile.__table__, models.UserBlock.__table__,
-              models.Chat.__table__, models.Match.__table__, models.Message.__table__,
+    tables = [models.User.__table__, models.UserProfile.__table__, models.ProfilePhoto.__table__,
+              models.UserBlock.__table__, models.Chat.__table__, models.Match.__table__,
+              models.Message.__table__,
               models.DeathZoneConversationState.__table__, models.DeathZoneNotification.__table__,
               models.AIRecoveryIntervention.__table__, models.AISuggestionRecord.__table__,
               models.AISuggestionEvent.__table__]
