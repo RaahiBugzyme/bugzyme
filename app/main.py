@@ -1924,6 +1924,7 @@ def health_ready():
         "status": "ok",
         "database": "ok",
         "pool": pool_details,
+        "email_configured": email_service.is_email_configured(),
     }
 
 
