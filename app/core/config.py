@@ -70,6 +70,9 @@ class Settings:
     # Resend HTTP API (preferred on hosts that block outbound SMTP)
     RESEND_API_KEY: str = os.getenv("RESEND_API_KEY", "")
 
+    # Brevo HTTP API (preferred on hosts that block outbound SMTP)
+    BREVO_API_KEY: str = os.getenv("BREVO_API_KEY", "")
+
     # SMS Service (Twilio)
     TWILIO_ACCOUNT_SID: str = os.getenv("TWILIO_ACCOUNT_SID", "")
     TWILIO_AUTH_TOKEN: str = os.getenv("TWILIO_AUTH_TOKEN", "")

@@ -45,8 +45,10 @@ def clear_mock_deliveries() -> None:
 
 
 def is_email_configured() -> bool:
-    """Check if SMTP or Resend HTTP credentials are configured or mock mode is active."""
+    """Check if SMTP, Resend, or Brevo HTTP credentials are configured or mock mode is active."""
     if _mock_mode:
+        return True
+    if settings.BREVO_API_KEY and settings.BREVO_API_KEY.strip():
         return True
     if settings.RESEND_API_KEY and settings.RESEND_API_KEY.strip():
         return True
@@ -98,6 +100,10 @@ def send_password_reset_otp_email(recipient_email: str, otp_code: str) -> None:
   </div>
 </body>
 </html>"""
+
+    if settings.BREVO_API_KEY and settings.BREVO_API_KEY.strip():
+        _send_brevo_email(recipient_email, subject, text_content, html_content)
+        return
 
     if settings.RESEND_API_KEY and settings.RESEND_API_KEY.strip():
         _send_resend_email(recipient_email, subject, text_content, html_content)
@@ -152,11 +158,63 @@ def send_password_reset_link_email(recipient_email: str, reset_url: str) -> None
 </body>
 </html>"""
 
+    if settings.BREVO_API_KEY and settings.BREVO_API_KEY.strip():
+        _send_brevo_email(recipient_email, subject, text_content, html_content)
+        return
+
     if settings.RESEND_API_KEY and settings.RESEND_API_KEY.strip():
         _send_resend_email(recipient_email, subject, text_content, html_content)
         return
 
     _send_smtp_email(recipient_email, subject, text_content, html_content)
+
+
+def _send_brevo_email(to_email: str, subject: str, text_content: str, html_content: Optional[str] = None) -> None:
+    if _mock_mode:
+        _mock_deliveries.append({
+            "to": to_email,
+            "subject": subject,
+            "text": text_content,
+            "html": html_content,
+        })
+        logger.info("Mock email recorded for recipient domain: %s", to_email.split("@")[-1])
+        return
+
+    api_key = settings.BREVO_API_KEY.strip()
+    if not api_key:
+        raise RuntimeError("Brevo API key is not configured")
+
+    from_email = settings.SMTP_FROM_EMAIL
+    if not from_email or from_email == "noreply@raahi.app":
+        raise RuntimeError("Brevo sender email is not configured")
+
+    payload = {
+        "sender": {"name": settings.SMTP_FROM_NAME or "Raahi", "email": from_email},
+        "to": [{"email": to_email}],
+        "subject": subject,
+        "textContent": text_content,
+    }
+    if html_content:
+        payload["htmlContent"] = html_content
+
+    try:
+        response = httpx.post(
+            "https://api.brevo.com/v3/smtp/email",
+            headers={"api-key": api_key},
+            json=payload,
+            timeout=15.0,
+        )
+        response.raise_for_status()
+        logger.info("Successfully dispatched email via Brevo to recipient domain: %s", to_email.split("@")[-1])
+    except Exception as exc:
+        try:
+            detail = getattr(exc, "response", None)
+            if detail is not None:
+                logger.error("Brevo response body: %s", detail.text)
+        except Exception:
+            pass
+        logger.error("Failed to send email via Brevo: %s", exc)
+        raise RuntimeError(f"Could not send email: {exc}") from exc
 
 
 def _send_resend_email(to_email: str, subject: str, text_content: str, html_content: Optional[str] = None) -> None:
