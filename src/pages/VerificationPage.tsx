@@ -61,8 +61,10 @@ export default function VerificationPage() {
   const faceRecord = status?.verifications.find(record => record.verification_type === 'face')
   const idRecords = status?.verifications.filter(record => record.verification_type.startsWith('id_')) ?? []
   const idRecord = idRecords.find(record => record.verification_type === idType) ?? idRecords[0]
-  const faceApproved = (status?.is_face_verified === true || profile.is_face_verified)
-  const idApproved = (status?.is_id_verified === true || profile.is_id_verified)
+  const hasPassedFaceRecord = status?.verifications.some(record => record.verification_type === 'face' && record.status === 'passed') ?? false
+  const hasPassedIdRecord = idRecords.some(record => record.status === 'passed')
+  const faceApproved = (status?.is_face_verified === true || profile.is_face_verified) && hasPassedFaceRecord
+  const idApproved = (status?.is_id_verified === true || profile.is_id_verified) && hasPassedIdRecord
   const approvedCount = Number(faceApproved) + Number(idApproved)
   const isApproved = isVerificationApproved(profile, status) || (faceApproved && idApproved)
   const canUpload = status?.verification_available !== false
