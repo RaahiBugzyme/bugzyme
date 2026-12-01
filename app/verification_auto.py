@@ -174,12 +174,20 @@ def _extract_ocr_space_text(content: bytes, media_type: str) -> tuple[str, dict[
     if not api_key:
         return "", {"provider": "ocr.space", "reason": "OCR_SPACE_API_KEY is not configured"}
 
+    extension_map = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+        "application/pdf": "pdf",
+    }
+    extension = extension_map.get(media_type or "", "png")
+    filetype = extension.upper()
     try:
         response = httpx.post(
             "https://api.ocr.space/parse/image",
             headers={"apikey": api_key},
-            files={"file": ("evidence", content, media_type or "application/octet-stream")},
-            data={"language": "eng", "isOverlayRequired": "false"},
+            files={"file": (f"evidence.{extension}", content, media_type or "application/octet-stream")},
+            data={"language": "eng", "isOverlayRequired": "false", "filetype": filetype},
             timeout=30.0,
         )
         response.raise_for_status()
