@@ -15,6 +15,8 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from typing import Optional
 
+import httpx
+
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -43,8 +45,10 @@ def clear_mock_deliveries() -> None:
 
 
 def is_email_configured() -> bool:
-    """Check if SMTP credentials are configured or mock mode is active."""
+    """Check if SMTP or Resend HTTP credentials are configured or mock mode is active."""
     if _mock_mode:
+        return True
+    if settings.RESEND_API_KEY and settings.RESEND_API_KEY.strip():
         return True
     return bool(settings.SMTP_HOST and settings.SMTP_HOST.strip())
 
@@ -95,6 +99,10 @@ def send_password_reset_otp_email(recipient_email: str, otp_code: str) -> None:
 </body>
 </html>"""
 
+    if settings.RESEND_API_KEY and settings.RESEND_API_KEY.strip():
+        _send_resend_email(recipient_email, subject, text_content, html_content)
+        return
+
     _send_smtp_email(recipient_email, subject, text_content, html_content)
 
 
@@ -144,7 +152,54 @@ def send_password_reset_link_email(recipient_email: str, reset_url: str) -> None
 </body>
 </html>"""
 
+    if settings.RESEND_API_KEY and settings.RESEND_API_KEY.strip():
+        _send_resend_email(recipient_email, subject, text_content, html_content)
+        return
+
     _send_smtp_email(recipient_email, subject, text_content, html_content)
+
+
+def _send_resend_email(to_email: str, subject: str, text_content: str, html_content: Optional[str] = None) -> None:
+    if _mock_mode:
+        _mock_deliveries.append({
+            "to": to_email,
+            "subject": subject,
+            "text": text_content,
+            "html": html_content,
+        })
+        logger.info("Mock email recorded for recipient domain: %s", to_email.split("@")[-1])
+        return
+
+    api_key = settings.RESEND_API_KEY.strip()
+    if not api_key:
+        raise RuntimeError("Resend API key is not configured")
+
+    from_email = settings.SMTP_FROM_EMAIL
+    if (not from_email or from_email == "noreply@raahi.app"):
+        from_email = "onboarding@resend.dev"
+    from_addr = f"{settings.SMTP_FROM_NAME} <{from_email}>" if settings.SMTP_FROM_NAME else from_email
+
+    payload = {
+        "from": from_addr,
+        "to": [to_email],
+        "subject": subject,
+        "text": text_content,
+    }
+    if html_content:
+        payload["html"] = html_content
+
+    try:
+        response = httpx.post(
+            "https://api.resend.com/emails",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json=payload,
+            timeout=15.0,
+        )
+        response.raise_for_status()
+        logger.info("Successfully dispatched email via Resend to recipient domain: %s", to_email.split("@")[-1])
+    except Exception as exc:
+        logger.error("Failed to send email via Resend: %s", exc)
+        raise RuntimeError(f"Could not send email: {exc}") from exc
 
 
 def _send_smtp_email(to_email: str, subject: str, text_content: str, html_content: Optional[str] = None) -> None:

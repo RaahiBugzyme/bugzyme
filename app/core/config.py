@@ -67,6 +67,9 @@ class Settings:
     SMTP_FROM_NAME: str = os.getenv("SMTP_FROM_NAME", "Raahi Dating")
     SMTP_USE_TLS: bool = _safe_bool(os.getenv("SMTP_USE_TLS"), True)
 
+    # Resend HTTP API (preferred on hosts that block outbound SMTP)
+    RESEND_API_KEY: str = os.getenv("RESEND_API_KEY", "")
+
     # SMS Service (Twilio)
     TWILIO_ACCOUNT_SID: str = os.getenv("TWILIO_ACCOUNT_SID", "")
     TWILIO_AUTH_TOKEN: str = os.getenv("TWILIO_AUTH_TOKEN", "")
