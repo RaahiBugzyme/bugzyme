@@ -150,13 +150,23 @@ export default function VerificationPage() {
     if (!canUpload || (!faceFile && !idFile)) return
     setBusy(true); setUploadError('')
     try {
-      if (faceFile) {
-        const submission = await submitFaceVerification(faceFile, setFaceProgress)
-        if (submission.status === 'pending') setUploadPendingReview(true)
+      if (faceFile && !faceApproved) {
+        try {
+          const submission = await submitFaceVerification(faceFile, setFaceProgress)
+          if (submission.status === 'pending') setUploadPendingReview(true)
+        } catch (cause) {
+          const message = cause instanceof ApiError ? cause.message : cause instanceof Error ? cause.message : ''
+          if (!/already (approved|pending)/i.test(message)) throw cause
+        }
       }
-      if (idFile) {
-        const submission = await submitIdVerification(idType, idFile, setIdProgress)
-        if (submission.status === 'pending') setUploadPendingReview(true)
+      if (idFile && !idApproved) {
+        try {
+          const submission = await submitIdVerification(idType, idFile, setIdProgress)
+          if (submission.status === 'pending') setUploadPendingReview(true)
+        } catch (cause) {
+          const message = cause instanceof ApiError ? cause.message : cause instanceof Error ? cause.message : ''
+          if (!/already (approved|pending)/i.test(message)) throw cause
+        }
       }
       await reloadStatus()
       await refreshProfile()
