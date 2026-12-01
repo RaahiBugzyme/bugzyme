@@ -97,19 +97,27 @@ def analyze_face_evidence(content: bytes) -> dict[str, Any]:
     faces = cascade.detectMultiScale(
         gray,
         scaleFactor=1.1,
-        minNeighbors=5,
+        minNeighbors=8,
         minSize=(MIN_FACE_PIXELS, MIN_FACE_PIXELS),
     )
+    # Ignore tiny false positives; only reasonably sized faces count.
+    significant_faces = [
+        face for face in faces
+        if (int(face[2]) * int(face[3])) / float(width * height) >= 0.03
+    ]
     metrics = {
         "image_width": int(width),
         "image_height": int(height),
         "face_count": int(len(faces)),
+        "significant_face_count": int(len(significant_faces)),
     }
     result["metrics"] = metrics
 
-    if len(faces) != 1:
+    if len(significant_faces) != 1:
         result["reason"] = "Expected exactly one face"
         return result
+
+    faces = significant_faces
 
     x, y, w, h = [int(value) for value in faces[0]]
     area_ratio = (w * h) / float(width * height)
