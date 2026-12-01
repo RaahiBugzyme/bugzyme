@@ -8,10 +8,12 @@ configured separately.
 
 from __future__ import annotations
 
+import io
 import logging
 import os
 from typing import Any
 
+import httpx
 import numpy as np
 from PIL import Image
 
@@ -159,12 +161,86 @@ def auto_face_decision(content: bytes) -> tuple[str, dict[str, Any]]:
     analysis["decision"] = "manual"
     return "manual", analysis
 
+def _ocr_space_api_key() -> str:
+    return os.getenv("OCR_SPACE_API_KEY", "").strip()
 
-def auto_id_decision(content: bytes) -> tuple[str, dict[str, Any]]:
-    """ID review remains manual until an OCR provider is configured."""
-    return "manual", {
+
+def _normalize_text(value: str) -> str:
+    return " ".join(value.lower().split())
+
+
+def _extract_ocr_space_text(content: bytes, media_type: str) -> tuple[str, dict[str, Any]]:
+    api_key = _ocr_space_api_key()
+    if not api_key:
+        return "", {"provider": "ocr.space", "reason": "OCR_SPACE_API_KEY is not configured"}
+
+    try:
+        response = httpx.post(
+            "https://api.ocr.space/parse/image",
+            headers={"apikey": api_key},
+            files={"file": ("evidence", content, media_type or "application/octet-stream")},
+            data={"language": "eng", "isOverlayRequired": "false"},
+            timeout=30.0,
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except Exception as exc:
+        logger.warning("OCR.space request failed: %s", type(exc).__name__)
+        return "", {"provider": "ocr.space", "reason": "OCR request failed"}
+
+    if payload.get("IsErroredOnProcessing"):
+        message = payload.get("ErrorMessage") or "OCR processing failed"
+        return "", {"provider": "ocr.space", "reason": str(message)}
+
+    parsed = payload.get("ParsedResults") or []
+    text = "\n".join(str(item.get("ParsedText") or "") for item in parsed)
+    return text, {"provider": "ocr.space", "text_length": len(text.strip())}
+
+
+def _name_matches_ocr_text(profile_name: str | None, ocr_text: str) -> bool:
+    if not profile_name or not ocr_text:
+        return False
+    normalized_text = _normalize_text(ocr_text)
+    tokens = [token for token in _normalize_text(profile_name).split() if len(token) >= 2]
+    if not tokens:
+        return False
+    return all(token in normalized_text for token in tokens)
+
+
+def auto_id_decision(content: bytes, profile_name: str | None = None) -> tuple[str, dict[str, Any]]:
+    """ID review uses OCR.space when configured and auto review is enabled."""
+    analysis: dict[str, Any] = {
         "approved": False,
         "decision": "manual",
-        "reason": "Automatic ID review requires an OCR provider",
-        "metrics": {},
+        "reason": "Automatic ID review requires OCR_SPACE_API_KEY",
+        "metrics": {"provider": "ocr.space"},
     }
+    if not verification_storage.auto_review_enabled():
+        analysis["reason"] = "Automatic review is disabled"
+        return "manual", analysis
+    if not _ocr_space_api_key():
+        return "manual", analysis
+
+    try:
+        media_type = verification_storage.identify_evidence(content, "id_govt")
+    except ValueError:
+        analysis["reason"] = "Evidence is not a supported ID file"
+        analysis["decision"] = "reject"
+        return "reject", analysis
+
+    ocr_text, ocr_metrics = _extract_ocr_space_text(content, media_type)
+    analysis["metrics"] = ocr_metrics
+    if not ocr_text.strip():
+        analysis["reason"] = ocr_metrics.get("reason", "OCR did not return text")
+        return "manual", analysis
+
+    if _name_matches_ocr_text(profile_name, ocr_text):
+        analysis["approved"] = True
+        analysis["decision"] = "approve"
+        analysis["reason"] = "Automatic ID OCR checks passed"
+        analysis["metrics"]["name_matched"] = True
+        return "approve", analysis
+
+    analysis["reason"] = "ID name did not match OCR text"
+    analysis["metrics"]["name_matched"] = False
+    return "manual", analysis

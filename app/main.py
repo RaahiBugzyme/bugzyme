@@ -5334,7 +5334,8 @@ async def _submit_verification_request(
     if verification_type == "face":
         auto_decision, auto_analysis = verification_auto.auto_face_decision(content)
     else:
-        auto_decision, auto_analysis = verification_auto.auto_id_decision(content)
+        profile_name = getattr(profile, "full_name", None) or getattr(current_user, "full_name", None) or getattr(current_user, "username", None)
+        auto_decision, auto_analysis = verification_auto.auto_id_decision(content, profile_name)
 
     submitted_at = utcnow()
     audit_events = []
