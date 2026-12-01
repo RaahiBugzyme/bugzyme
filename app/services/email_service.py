@@ -174,9 +174,8 @@ def _send_resend_email(to_email: str, subject: str, text_content: str, html_cont
     if not api_key:
         raise RuntimeError("Resend API key is not configured")
 
-    from_email = settings.SMTP_FROM_EMAIL
-    if (not from_email or from_email == "noreply@raahi.app"):
-        from_email = "onboarding@resend.dev"
+    # Resend free tier can send from onboarding@resend.dev without domain verification.
+    from_email = "onboarding@resend.dev"
     from_addr = f"{settings.SMTP_FROM_NAME} <{from_email}>" if settings.SMTP_FROM_NAME else from_email
 
     payload = {
@@ -198,6 +197,12 @@ def _send_resend_email(to_email: str, subject: str, text_content: str, html_cont
         response.raise_for_status()
         logger.info("Successfully dispatched email via Resend to recipient domain: %s", to_email.split("@")[-1])
     except Exception as exc:
+        try:
+            detail = getattr(exc, "response", None)
+            if detail is not None:
+                logger.error("Resend response body: %s", detail.text)
+        except Exception:
+            pass
         logger.error("Failed to send email via Resend: %s", exc)
         raise RuntimeError(f"Could not send email: {exc}") from exc
 
