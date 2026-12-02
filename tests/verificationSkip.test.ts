@@ -11,23 +11,21 @@ const verificationPage = readFileSync(
   'utf8',
 )
 
-test('Verification skip: final skip destination returns to browsing', () => {
+test('Verification skip: skip control sends the user back to browsing', () => {
   assert.equal(verificationSkipDestination, '/discover')
   assert.match(verificationPage, /className="verification-skip-link"/)
   assert.match(verificationPage, /Skip for now/)
   assert.match(verificationPage, /navigate\(verificationSkipDestination\)/)
 })
 
-test('Verification skip: skipping a step advances without submitting evidence', () => {
-  assert.match(verificationPage, /skipCurrentStep|handleSkip/)
-  assert.doesNotMatch(verificationPage, /onClick=\{[^}]*submitFaceVerification[^}]*Skip for now/)
-  assert.doesNotMatch(verificationPage, /onClick=\{[^}]*submitIdVerification[^}]*Skip for now/)
-})
-
-test('Verification skip: per-step wizard keeps skip available on each step', () => {
-  assert.match(verificationPage, /Skip for now/)
-  assert.match(verificationPage, /handleSkip/)
-  assert.match(verificationPage, /setStep\(\(current\) => current \+ 1\)/)
+test('Verification skip: skipping never calls the submission APIs', () => {
+  const skipBlock = verificationPage.slice(
+    verificationPage.indexOf('verification-skip-link'),
+    verificationPage.indexOf('Skip for now') + 'Skip for now'.length,
+  )
+  assert.ok(skipBlock.length > 0)
+  assert.doesNotMatch(skipBlock, /submitFaceVerification/)
+  assert.doesNotMatch(skipBlock, /submitIdVerification/)
 })
 
 test('Verification skip: skipping does not grant the verified badge', () => {

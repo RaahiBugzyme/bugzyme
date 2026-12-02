@@ -37,9 +37,6 @@ export default function VerificationPage() {
   const [idProgress, setIdProgress] = useState(0)
   const [busy, setBusy] = useState(false)
   const [uploadPendingReview, setUploadPendingReview] = useState(false)
-  const [step, setStep] = useState(0)
-
-  const totalSteps = 4
 
   async function reloadStatus() {
     setStatusLoading(true)
@@ -192,18 +189,8 @@ export default function VerificationPage() {
   const faceReview = reviewLabel(faceApproved, faceRecord)
   const idReview = reviewLabel(idApproved, idRecord)
   const pendingReview = status?.current_status === 'pending' || uploadPendingReview
+
   const hasRejection = faceRecord?.status === 'failed' || idRecord?.status === 'failed' || status?.current_status === 'rejected'
-
-  function handleSkip() {
-    if (step < totalSteps - 1) {
-      setStep((current) => current + 1)
-      return
-    }
-    navigate(verificationSkipDestination)
-  }
-
-  const stepLabels = ['Face Photo', 'ID Type', 'ID Upload', 'Review & Submit']
-  const canSubmit = !busy && canUpload && (!!faceFile || !!idFile)
 
   return <main className="onboarding-flow verification-v3-screen">
     <div className="onboarding-flow-glow" />
@@ -218,15 +205,11 @@ export default function VerificationPage() {
       </button>
       <span className="step-label">Verification Required</span>
       <div className="verification-v3-step-actions">
-        <div className="step-dots" aria-label={`Verification step ${step + 1} of ${totalSteps}`}>
-          {stepLabels.map((label, index) => (
-            <span key={label} className={`dot${index === step ? ' active' : ''}${index < step ? ' done' : ''}`} />
-          ))}
-        </div>
+        <div className="step-dots" aria-label="Verification step"><span className="dot active" /><span className="dot" /><span className="dot" /><span className="dot" /></div>
         <button
           type="button"
           className="verification-skip-link"
-          onClick={handleSkip}
+          onClick={() => navigate(verificationSkipDestination)}
         >
           Skip for now
         </button>
@@ -245,94 +228,43 @@ export default function VerificationPage() {
       )}
       {pendingReview && <p className="verification-overall-pending" role="status">Your evidence is pending manual review. Uploading a file does not verify your account.</p>}
       {uploadError && <p className="verification-api-error" role="alert">{uploadError}</p>}
-
-      <p className="step-label" style={{ marginBottom: 8 }}>Step {step + 1} of {totalSteps}: {stepLabels[step]}</p>
-
       <div className="verify-steps">
-        {step === 0 && (
-          <section className={`vstep fiu ${faceApproved ? 'done-step' : ''}`}>
-            <div className="vstep-header"><div className="vstep-icon"><span className="e e-float">📸</span></div><div className="vstep-title">Clear Face Photo</div></div>
-            <div className="vstep-sub">Upload a clear close-up selfie for private manual review.</div>
-            <div className="vstep-body">
-              <label className={`upload-zone ${faceFile ? 'has-file' : ''}`} onDragOver={preventDrag} onDragLeave={leaveDrag} onDrop={event => droppedFile(event, 'face')}>
-                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => acceptFile(event, 'face')} disabled={!canUpload || busy} aria-label="Choose face photo" />
-                <span className="uz-icon e e-bounce">🤳</span><span className="uz-text">{faceFile ? <><strong>{faceFile.name}</strong><br />Ready to submit</> : <>Tap to upload · <strong>Selfie only</strong></>}</span>
-                {facePreview && <img className="preview-img visible" src={facePreview} alt="Selected face photo preview" />}
-              </label>
-              {faceFileError && <p className="verification-file-error" role="alert">{faceFileError}</p>}
-              {faceProgress > 0 && faceProgress < 100 && <div className="verification-upload-progress" role="status">Uploading face photo · {faceProgress}%</div>}
-              <div className={`status-badge verification-record-status ${faceReview.className}`} role="status">{faceReview.text}</div>
-            </div>
-          </section>
-        )}
-
-        {step === 1 && (
-          <section className={`vstep fiu ${idApproved ? 'done-step' : ''}`}>
-            <div className="vstep-header"><div className="vstep-icon"><span className="e e-swing">🪪</span></div><div className="vstep-title">Choose ID Type</div></div>
-            <div className="vstep-sub">Select the type of identity document you want to submit for private manual review.</div>
-            <div className="vstep-body">
-              <div className="id-type-row" role="group" aria-label="Choose ID type">{idOptions.map(option => <button key={option.value} type="button" className={`id-type-btn ${idType === option.value ? 'active' : ''}`} aria-pressed={idType === option.value} onClick={() => setIdType(option.value)} disabled={busy}><span className="e e-float">{option.icon}</span> {option.label}</button>)}</div>
-              <div className={`status-badge verification-record-status ${idReview.className}`} role="status">{idReview.text}</div>
-            </div>
-          </section>
-        )}
-
-        {step === 2 && (
-          <section className={`vstep fiu ${idApproved ? 'done-step' : ''}`}>
-            <div className="vstep-header"><div className="vstep-icon"><span className="e e-float">📄</span></div><div className="vstep-title">Upload ID Document</div></div>
-            <div className="vstep-sub">Upload your {idOptions.find(option => option.value === idType)?.label} ID for private manual review.</div>
-            <div className="vstep-body">
-              <label className={`upload-zone ${idFile ? 'has-file' : ''}`} onDragOver={preventDrag} onDragLeave={leaveDrag} onDrop={event => droppedFile(event, 'id')}>
-                <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={event => acceptFile(event, 'id')} disabled={!canUpload || busy} aria-label="Choose identity document" />
-                <span className="uz-icon e e-float">📄</span><span className="uz-text">{idFile ? <><strong>{idFile.name}</strong><br />{idOptions.find(option => option.value === idType)?.label} ID · Ready to submit</> : <>Tap to upload <strong>{idOptions.find(option => option.value === idType)?.label} ID</strong></>}</span>
-                {idPreview && <img className="preview-img visible" src={idPreview} alt="Selected ID document preview" />}
-              </label>
-              {idFile && !idPreview && <p className="verification-file-name">{idFile.name}</p>}
-              {idFileError && <p className="verification-file-error" role="alert">{idFileError}</p>}
-              {idProgress > 0 && idProgress < 100 && <div className="verification-upload-progress" role="status">Uploading ID · {idProgress}%</div>}
-              <div className={`status-badge verification-record-status ${idReview.className}`} role="status">{idReview.text}</div>
-            </div>
-          </section>
-        )}
-
-        {step === 3 && (
-          <section className="vstep fiu">
-            <div className="vstep-header"><div className="vstep-icon"><span className="e e-wiggle">✅</span></div><div className="vstep-title">Review &amp; Submit</div></div>
-            <div className="vstep-sub">Submit the evidence you have added. You can skip this step now and come back later.</div>
-            <div className="vstep-body">
-              <div className={`status-badge verification-record-status ${faceReview.className}`} role="status">Face: {faceReview.text}</div>
-              <div className={`status-badge verification-record-status ${idReview.className}`} role="status" style={{ marginTop: 8 }}>ID: {idReview.text}</div>
-              <p className="verification-overall-pending" style={{ marginTop: 12 }}>Selected files: {[faceFile ? `Face (${faceFile.name})` : null, idFile ? `ID (${idFile.name})` : null].filter(Boolean).join(' · ') || 'No new files selected'}</p>
-            </div>
-          </section>
-        )}
-
+        <section className={`vstep fiu ${faceApproved ? 'done-step' : ''}`}>
+          <div className="vstep-header"><div className="vstep-icon"><span className="e e-float">📸</span></div><div className="vstep-title">Clear Face Photo</div></div>
+          <div className="vstep-sub">Upload a clear close-up selfie for private manual review.</div>
+          <div className="vstep-body">
+            <label className={`upload-zone ${faceFile ? 'has-file' : ''}`} onDragOver={preventDrag} onDragLeave={leaveDrag} onDrop={event => droppedFile(event, 'face')}>
+              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => acceptFile(event, 'face')} disabled={!canUpload || busy} aria-label="Choose face photo" />
+              <span className="uz-icon e e-bounce">🤳</span><span className="uz-text">{faceFile ? <><strong>{faceFile.name}</strong><br />Ready to submit</> : <>Tap to upload · <strong>Selfie only</strong></>}</span>
+              {facePreview && <img className="preview-img visible" src={facePreview} alt="Selected face photo preview" />}
+            </label>
+            {faceFileError && <p className="verification-file-error" role="alert">{faceFileError}</p>}
+            {faceProgress > 0 && faceProgress < 100 && <div className="verification-upload-progress" role="status">Uploading face photo · {faceProgress}%</div>}
+            <div className={`status-badge verification-record-status ${faceReview.className}`} role="status">{faceReview.text}</div>
+          </div>
+        </section>
+        <section className={`vstep fiu ${idApproved ? 'done-step' : ''}`}>
+          <div className="vstep-header"><div className="vstep-icon"><span className="e e-swing">🪪</span></div><div className="vstep-title">ID Verification</div></div>
+          <div className="vstep-sub">College, Work or Government ID · submitted for private manual review.</div>
+          <div className="vstep-body">
+            <div className="id-type-row" role="group" aria-label="Choose ID type">{idOptions.map(option => <button key={option.value} type="button" className={`id-type-btn ${idType === option.value ? 'active' : ''}`} aria-pressed={idType === option.value} onClick={() => setIdType(option.value)} disabled={busy}><span className="e e-float">{option.icon}</span> {option.label}</button>)}</div>
+            <label className={`upload-zone ${idFile ? 'has-file' : ''}`} onDragOver={preventDrag} onDragLeave={leaveDrag} onDrop={event => droppedFile(event, 'id')}>
+              <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={event => acceptFile(event, 'id')} disabled={!canUpload || busy} aria-label="Choose identity document" />
+              <span className="uz-icon e e-float">📄</span><span className="uz-text">{idFile ? <><strong>{idFile.name}</strong><br />{idOptions.find(option => option.value === idType)?.label} ID · Ready to submit</> : <>Tap to upload <strong>{idOptions.find(option => option.value === idType)?.label} ID</strong></>}</span>
+              {idPreview && <img className="preview-img visible" src={idPreview} alt="Selected ID document preview" />}
+            </label>
+            {idFile && !idPreview && <p className="verification-file-name">{idFile.name}</p>}
+            {idFileError && <p className="verification-file-error" role="alert">{idFileError}</p>}
+            {idProgress > 0 && idProgress < 100 && <div className="verification-upload-progress" role="status">Uploading ID · {idProgress}%</div>}
+            <div className={`status-badge verification-record-status ${idReview.className}`} role="status">{idReview.text}</div>
+          </div>
+        </section>
         <div className="privacy-note fiu"><span className="e e-shake verification-lock">🔒</span><strong> Privacy:</strong> Evidence is encrypted before private storage and accessible only through the authorized reviewer workflow. It is not shown on public profiles.</div>
       </div>
-
-      <div className="verification-v3-cta-wrap">
-        {step < totalSteps - 1 ? (
-          <button className="btn-cta" type="button" onClick={() => setStep((current) => Math.min(totalSteps - 1, current + 1))}>
-            Next step <span className="btn-arrow">→</span>
-          </button>
-        ) : (
-          <button className="btn-cta" type="button" disabled={!canSubmit} onClick={() => void submitEvidence()}>
-            {busy ? 'Submitting for review…' : "I'm real, let me in"} <span className="btn-arrow">→</span>
-          </button>
-        )}
-        {step > 0 && (
-          <button className="verification-v3-refresh" type="button" disabled={busy} onClick={() => setStep((current) => Math.max(0, current - 1))}>
-            Previous step
-          </button>
-        )}
-        <button className="verification-v3-refresh" type="button" disabled={busy || statusLoading} onClick={() => void reloadStatus()}>
-          {statusLoading ? 'Refreshing…' : 'Refresh review status'}
-        </button>
-      </div>
-
+      <div className="verification-v3-cta-wrap"><button className="btn-cta" type="button" disabled={!canUpload || busy || (!faceFile && !idFile)} onClick={() => void submitEvidence()}>{busy ? 'Submitting for review…' : "I'm real, let me in"} <span className="btn-arrow">→</span></button><button className="verification-v3-refresh" type="button" disabled={busy || statusLoading} onClick={() => void reloadStatus()}>{statusLoading ? 'Refreshing…' : 'Refresh review status'}</button></div>
       <div className="verification-dev-continuation">
-        <p>Verification stays pending until an authorized reviewer approves it. You can continue exploring Raahi now; verification-required actions will remain unavailable.</p>
-        <button className="verification-dev-continue" type="button" onClick={() => navigate('/discover')}>Continue to Raahi <span aria-hidden="true">→</span></button>
+        <p>Verification stays pending until an authorized reviewer approves it. You can skip this page for now; verification-required actions will remain unavailable until approval.</p>
+        <button className="verification-dev-continue" type="button" disabled={!isApproved} onClick={() => navigate('/discover')}>Continue to Raahi <span aria-hidden="true">→</span></button>
       </div>
     </section>
   </main>

@@ -26,7 +26,3 @@
   outline: 2px solid white;
   outline-offset: 2px;
 }
-
-.verification-v3-step-row .dot.done {
-  background: color-mix(in srgb, var(--ep) 55%, transparent);
-}
