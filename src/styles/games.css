@@ -291,7 +291,7 @@
     radial-gradient(circle at 8% -10%, rgba(216, 61, 180, 0.24), transparent 34%),
     radial-gradient(circle at 96% 0%, rgba(124, 58, 237, 0.28), transparent 38%),
     radial-gradient(circle at 50% 110%, rgba(59, 130, 246, 0.14), transparent 40%),
-    var(--bg, #0b0714);
+    var(--bd, #0b0714);
   color: var(--white, #fff);
   overflow-x: hidden;
 }
@@ -301,7 +301,7 @@
     radial-gradient(circle at 10% 0%, rgba(251, 191, 36, 0.2), transparent 32%),
     radial-gradient(circle at 92% 4%, rgba(239, 68, 68, 0.2), transparent 34%),
     radial-gradient(circle at 50% 108%, rgba(216, 61, 180, 0.16), transparent 42%),
-    var(--bg, #0b0714);
+    var(--bd, #0b0714);
 }
 
 .game-topbar {
