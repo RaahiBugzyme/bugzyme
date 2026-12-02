@@ -11,6 +11,7 @@ import { useTheme } from '../state/ThemeContext'
 import { useDiscover, type DiscoverAction } from '../state/DiscoverContext'
 import { useAuth } from '../state/AuthContext'
 import { BlockConfirmationModal, ReportUserModal, SafetyMenuDropdown } from '../components/SafetyModals'
+import { GameLauncher } from '../components/GameLauncher'
 import '../styles/discover.css'
 
 const eraLabels: Record<string, string> = { genz: 'Gen Z', zillenial: 'Zillenial', millennial: 'Millennial' }
@@ -34,6 +35,7 @@ interface UnifiedCandidate {
   isVerified?: boolean
   isDemo: boolean
   chatId?: number
+  matchId?: number
   ringColor?: string
   cornerEmoji?: string
   initials?: string
@@ -304,6 +306,7 @@ export function DiscoverPage() {
   const [busy, setBusy] = useState(false)
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null)
   const [matchedCandidate, setMatchedCandidate] = useState<UnifiedCandidate | null>(null)
+  const [showGameLauncher, setShowGameLauncher] = useState(false)
   const [detailsCandidate, setDetailsCandidate] = useState<UnifiedCandidate | null>(null)
   const [showCandidateBlock, setShowCandidateBlock] = useState(false)
   const [showCandidateReport, setShowCandidateReport] = useState(false)
@@ -362,6 +365,7 @@ export function DiscoverPage() {
         ...candidateToAct,
         isSuperLike: action === 'superlike',
         chatId: resolvedChatId,
+        matchId: result.matchId,
       })
     }
   }
@@ -584,6 +588,15 @@ export function DiscoverPage() {
               >
                 Message 👋
               </Link>
+              {matchedCandidate.matchId && (
+                <button
+                  type="button"
+                  className="celebration-keep-btn"
+                  onClick={() => setShowGameLauncher(true)}
+                >
+                  Play a game 🎮
+                </button>
+              )}
               <button
                 type="button"
                 className="celebration-keep-btn"
@@ -594,6 +607,15 @@ export function DiscoverPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {matchedCandidate?.matchId && (
+        <GameLauncher
+          open={showGameLauncher}
+          matchId={matchedCandidate.matchId}
+          partnerName={matchedCandidate.name}
+          onClose={() => setShowGameLauncher(false)}
+        />
       )}
 
       {/* PROFILE DETAILS MODAL / DRAWER */}

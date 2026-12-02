@@ -10,6 +10,7 @@ export type DiscoverAction = SwipeResponse['action']
 export interface RecordActionResult {
   isMatch: boolean
   chatId?: number
+  matchId?: number
 }
 
 interface DiscoverContextValue {
@@ -90,6 +91,7 @@ export function DiscoverProvider({ children }: { children: ReactNode }) {
       return {
         isMatch: Boolean(response.is_match),
         chatId: response.match?.chat_id,
+        matchId: response.match?.id,
       }
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : 'Your action could not be saved. Please retry.')

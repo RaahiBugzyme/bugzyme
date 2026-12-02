@@ -7,6 +7,8 @@ import { PageContainer } from '../components/PageContainer'
 import { ApiError, fetchProtectedBlob, getAuthToken, resolveMediaUrl } from '../api/client'
 import { mergeChatMessage, reduceChatMessages } from '../api/chatState'
 import { BlockConfirmationModal, ReportUserModal, SafetyMenuDropdown } from '../components/SafetyModals'
+import { GameLauncher } from '../components/GameLauncher'
+import { fetchGames, gameLabels, type GameSummary } from '../api/games'
 import {
   chatSocketUrl, deleteConversation, deleteMessage, fetchChats, fetchCoach, fetchInsights,
   fetchMatch, fetchMatches, fetchMessages, fetchSuggestions, sendTextMessage,
@@ -379,7 +381,9 @@ export function MatchesPage() {
 function MatchCard({ match }: { match: MatchItem }) {
   const name = match.matched_user.full_name || match.matched_user.username || 'Raahi member'
   const photo = match.photos?.[0] || match.matched_user.photo_url || match.matched_user.photos?.[0]
+  const [showGames, setShowGames] = useState(false)
   return (
+    <>
     <Card className="matches-card card-enter" style={{ padding: '18px 20px', borderRadius: 20 }}>
       <div className="matches-card-top">
         <Avatar name={name} photo={photo} small />
@@ -403,8 +407,23 @@ function MatchCard({ match }: { match: MatchItem }) {
         <Link className="matches-primary-button" to={`/conversations/${match.chat_id}`} style={{ minHeight: 36, padding: '6px 14px', fontSize: '.78rem' }}>
           Chat 👋
         </Link>
+        <button
+          type="button"
+          className="matches-outline-button"
+          style={{ minHeight: 36, padding: '6px 12px', fontSize: '.78rem' }}
+          onClick={() => setShowGames(true)}
+        >
+          🎮 Play
+        </button>
       </div>
     </Card>
+    <GameLauncher
+      open={showGames}
+      matchId={match.id}
+      partnerName={name}
+      onClose={() => setShowGames(false)}
+    />
+    </>
   )
 }
 
@@ -414,6 +433,7 @@ export function MatchDetailPage() {
   const [match, setMatch] = useState<MatchDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [showGames, setShowGames] = useState(false)
 
   const load = useCallback(async () => {
     const id = Number(matchId)
@@ -444,8 +464,18 @@ export function MatchDetailPage() {
         <p className="match-detail-disclaimer">{match.matched_user.bio || 'You both liked each other on Raahi.'}</p>
         {match.profile_alignment && <p className="matches-alignment-note">Profile alignment is {match.profile_alignment.score == null ? 'unavailable' : `${Math.round(match.profile_alignment.score)}%`}. This is not a prediction of relationship success.</p>}
         {match.compatibility_score_status === 'legacy_placeholder' && <p className="matches-alignment-note">The legacy compatibility value is a placeholder; no compatibility score is being shown.</p>}
-        <div className="match-detail-actions"><Link className="matches-primary-button bpulse" to={`/conversations/${match.chat_id}`}>Open conversation</Link><Link className="matches-outline-button" to="/matches">Back to matches</Link></div>
+        <div className="match-detail-actions">
+          <Link className="matches-primary-button bpulse" to={`/conversations/${match.chat_id}`}>Open conversation</Link>
+          <button type="button" className="matches-outline-button" onClick={() => setShowGames(true)}>🎮 Play a game</button>
+          <Link className="matches-outline-button" to="/matches">Back to matches</Link>
+        </div>
       </Card>
+      <GameLauncher
+        open={showGames}
+        matchId={match.id}
+        partnerName={name}
+        onClose={() => setShowGames(false)}
+      />
     </PageContainer>
   )
 }
@@ -455,6 +485,7 @@ export function ConversationsListPanel({ selectedChatId }: { selectedChatId?: nu
   const { generation } = useTheme()
   const [chats, setChats] = useState<ChatSummary[]>([])
   const [matches, setMatches] = useState<MatchItem[]>([])
+  const [games, setGames] = useState<GameSummary[]>([])
   const [chatError, setChatError] = useState('')
   const [search, setSearch] = useState('')
 
@@ -462,12 +493,14 @@ export function ConversationsListPanel({ selectedChatId }: { selectedChatId?: nu
     if (!user) return
     setChatError('')
     try {
-      const [chatList, matchList] = await Promise.all([
+      const [chatList, matchList, gameList] = await Promise.all([
         fetchChats(),
         fetchMatches().catch(() => ({ matches: [] as MatchItem[] })),
+        fetchGames().catch(() => ({ games: [] as GameSummary[], incoming_count: 0 })),
       ])
       setChats(chatList)
       setMatches(matchList.matches || [])
+      setGames(gameList.games || [])
     }
     catch (reason) { setChatError(apiErrorMessage(reason, 'Your conversations could not be loaded.')) }
   }, [user])
@@ -506,6 +539,7 @@ export function ConversationsListPanel({ selectedChatId }: { selectedChatId?: nu
 
   const unreadCount = chats.filter(c => (c.unread_count ?? 0) > 0).length
   const chatCount = chats.length
+  const incomingGames = games.filter(game => game.status === 'active' && game.role === 'invitee' && !game.my_answered)
 
   return (
     <div className="matches-shell conversations-sidebar-shell">
@@ -539,6 +573,21 @@ export function ConversationsListPanel({ selectedChatId }: { selectedChatId?: nu
           aria-label="Search matches"
         />
       </div>
+
+      {incomingGames.length > 0 && (
+        <section className="game-incoming-strip" aria-label="Game challenges">
+          {incomingGames.map(game => (
+            <Link key={game.id} className="game-pending-card" to={`/games/${game.id}`}>
+              <span className="game-pending-emoji" aria-hidden="true">{gameLabels[game.game_type].emoji}</span>
+              <span className="game-pending-copy">
+                <strong>{game.partner.name} ne tumhe challenge kiya 🎮</strong>
+                <span>{gameLabels[game.game_type].title} · {gameLabels[game.game_type].tagline}</span>
+              </span>
+              <span className="game-pending-cta">Play →</span>
+            </Link>
+          ))}
+        </section>
+      )}
 
       {/* Scrollable Conversations Content Container */}
       <div className="matches-scroll-content">
@@ -779,6 +828,7 @@ export function ConversationPage() {
   const [showAiDrawer, setShowAiDrawer] = useState(false)
   const [showBlockModal, setShowBlockModal] = useState(false)
   const [showReportModal, setShowReportModal] = useState(false)
+  const [showGameLauncher, setShowGameLauncher] = useState(false)
   const [callNotice, setCallNotice] = useState<string | null>(null)
   const [recordDuration, setRecordDuration] = useState(0)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -1212,6 +1262,17 @@ export function ConversationPage() {
             </p>
           </div>
           <div className="chat-header-actions">
+            {match && (
+              <button
+                type="button"
+                className="chat-circle-btn chat-game-btn"
+                title="Play a tap-only game"
+                aria-label="Play a game"
+                onClick={() => setShowGameLauncher(true)}
+              >
+                <span aria-hidden="true">🎮</span>
+              </button>
+            )}
             <button type="button" className="chat-circle-btn chat-call-btn" title="Start voice call" aria-label="Start voice call" onClick={handleCall}>
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
@@ -1255,6 +1316,15 @@ export function ConversationPage() {
               }}
             />
           </>
+        )}
+
+        {match && (
+          <GameLauncher
+            open={showGameLauncher}
+            matchId={match.id}
+            partnerName={partnerName}
+            onClose={() => setShowGameLauncher(false)}
+          />
         )}
 
         {callNotice && <div className="chat-toast" role="status">{callNotice}</div>}

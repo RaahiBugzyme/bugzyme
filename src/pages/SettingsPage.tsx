@@ -10,6 +10,7 @@ import { useTheme } from '../state/ThemeContext'
 import { deleteMyAccount } from '../api/auth'
 import { ApiError } from '../api/client'
 import { fetchBlockedUsers, unblockUser as unblockUserApi, type BlockedUserItem } from '../api/safety'
+import { clearGameHistory, fetchGameSettings, updateGameSettings } from '../api/games'
 import './settings.css'
 
 function readStoredBool(key: string, defaultValue: boolean): boolean {
@@ -61,6 +62,10 @@ export function SettingsPage() {
   // Privacy & Safety
   const [notifications, setNotifications] = useState(() => readStoredBool('raahi_setting_notifications', true))
   const [matchCelebrations, setMatchCelebrations] = useState(() => readStoredBool('raahi_setting_matchCelebrations', true))
+  const [gameInvites, setGameInvites] = useState(true)
+  const [gameSounds, setGameSounds] = useState(() => readStoredBool('raahi_setting_gameSounds', true))
+  const [gameSettingsBusy, setGameSettingsBusy] = useState(false)
+  const [clearingGames, setClearingGames] = useState(false)
   const [readReceipts, setReadReceipts] = useState(() => readStoredBool('raahi_setting_readReceipts', true))
   const [ghostMode, setGhostMode] = useState(() => readStoredBool('raahi_setting_ghostMode', false))
 
@@ -103,12 +108,64 @@ export function SettingsPage() {
     void loadBlockedUsers()
   }, [loadBlockedUsers])
 
+  useEffect(() => {
+    if (!user) return
+    let alive = true
+    fetchGameSettings()
+      .then(settings => {
+        if (!alive) return
+        setGameInvites(settings.invites_enabled)
+        setGameSounds(settings.sounds_enabled)
+        writeStoredBool('raahi_setting_gameSounds', settings.sounds_enabled)
+      })
+      .catch(() => undefined)
+    return () => { alive = false }
+  }, [user])
+
   // Feedback Toast
   const [toastMessage, setToastMessage] = useState<string | null>(null)
 
   function showToast(msg: string) {
     setToastMessage(msg)
     window.setTimeout(() => setToastMessage(null), 3000)
+  }
+
+  async function toggleGameInvites(checked: boolean) {
+    setGameInvites(checked)
+    setGameSettingsBusy(true)
+    try {
+      const settings = await updateGameSettings({ invites_enabled: checked })
+      setGameInvites(settings.invites_enabled)
+      showToast(settings.invites_enabled ? 'Game invites enabled 🎮' : 'Game invites off — koi challenge nahi bhej sakta')
+    } catch (cause) {
+      setGameInvites(!checked)
+      showToast(cause instanceof Error ? cause.message : 'Could not update game invites.')
+    } finally {
+      setGameSettingsBusy(false)
+    }
+  }
+
+  async function toggleGameSounds(checked: boolean) {
+    setGameSounds(checked)
+    writeStoredBool('raahi_setting_gameSounds', checked)
+    try {
+      await updateGameSettings({ sounds_enabled: checked })
+    } catch {
+      // The local preference still controls this device.
+    }
+    showToast(checked ? 'Game sounds on 🔊' : 'Game sounds muted 🔇')
+  }
+
+  async function clearGames() {
+    setClearingGames(true)
+    try {
+      const result = await clearGameHistory()
+      showToast(result.deleted > 0 ? `${result.deleted} game rounds cleared 🧹` : 'No finished games to clear.')
+    } catch (cause) {
+      showToast(cause instanceof Error ? cause.message : 'Could not clear game history.')
+    } finally {
+      setClearingGames(false)
+    }
   }
 
   async function handleSaveProfile(e: React.FormEvent) {
@@ -721,7 +778,68 @@ export function SettingsPage() {
         </div>
       </div>
 
-      {/* 6. SECTION: VERIFICATION */}
+      {/* 6. SECTION: GAMES & PLAY */}
+      <div className="settings-group">
+        <h3 className="settings-group-title">Games & Play</h3>
+        <div className="settings-group-card">
+          <div className="settings-row">
+            <div className="settings-row-icon" aria-hidden="true">🎮</div>
+            <div className="settings-row-info">
+              <span className="settings-row-title">Game Invites</span>
+              <span className="settings-row-desc">Matched users can challenge you to a tap-only game</span>
+            </div>
+            <div className="settings-row-ctrl">
+              <label className="settings-switch" aria-label="Toggle game invites">
+                <input
+                  type="checkbox"
+                  checked={gameInvites}
+                  disabled={gameSettingsBusy}
+                  onChange={e => void toggleGameInvites(e.target.checked)}
+                />
+                <span className="settings-switch-slider" />
+              </label>
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-icon" aria-hidden="true">🔊</div>
+            <div className="settings-row-info">
+              <span className="settings-row-title">Game Sounds</span>
+              <span className="settings-row-desc">Play a soft tap sound while answering</span>
+            </div>
+            <div className="settings-row-ctrl">
+              <label className="settings-switch" aria-label="Toggle game sounds">
+                <input
+                  type="checkbox"
+                  checked={gameSounds}
+                  onChange={e => void toggleGameSounds(e.target.checked)}
+                />
+                <span className="settings-switch-slider" />
+              </label>
+            </div>
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-icon" aria-hidden="true">🧹</div>
+            <div className="settings-row-info">
+              <span className="settings-row-title">Clear Game History</span>
+              <span className="settings-row-desc">Delete finished rounds and scores. Active challenges stay.</span>
+            </div>
+            <div className="settings-row-ctrl">
+              <button
+                type="button"
+                className="settings-mini-btn-secondary"
+                onClick={() => void clearGames()}
+                disabled={clearingGames}
+              >
+                {clearingGames ? 'Clearing…' : 'Clear'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 7. SECTION: VERIFICATION */}
       <div className="settings-group">
         <h3 className="settings-group-title">Verification</h3>
         <div className="settings-group-card">
