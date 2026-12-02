@@ -717,6 +717,78 @@ class UserVerification(Base):
     reviewed_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 
 
+class Game(Base):
+    """A tap-only game round shared by two matched users.
+
+    A row is created as soon as one user challenges the other, so the invited
+    user can play immediately. Answers live in ``game_answers`` and are only
+    revealed once both players have submitted.
+    """
+    __tablename__ = "games"
+
+    __table_args__ = (
+        Index("ix_games_match_status", "match_id", "status"),
+        Index("ix_games_invited_status", "invited_user_id", "status"),
+        Index("ix_games_creator_status", "created_by", "status"),
+        CheckConstraint(
+            "game_type IN ('this_or_that', 'emoji_battle')",
+            name="ck_games_type_valid",
+        ),
+        CheckConstraint(
+            "status IN ('active', 'completed', 'declined', 'expired')",
+            name="ck_games_status_valid",
+        ),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    match_id = Column(Integer, ForeignKey("matches.id", ondelete="CASCADE"), nullable=False)
+    chat_id = Column(Integer, ForeignKey("chats.id", ondelete="CASCADE"), nullable=False)
+    game_type = Column(String(30), nullable=False)
+    status = Column(String(20), nullable=False, default="active", server_default="active")
+    created_by = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    invited_user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    question_ids = Column(JSON, nullable=False, default=list)
+    score = Column(Integer, nullable=True)
+    total = Column(Integer, nullable=True)
+    score_percent = Column(Integer, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False)
+    completed_at = Column(DateTime, nullable=True)
+
+
+class GameAnswer(Base):
+    """One tap answer per user per question in a game round."""
+    __tablename__ = "game_answers"
+
+    __table_args__ = (
+        UniqueConstraint("game_id", "user_id", "question_id", name="uq_game_answer"),
+        Index("ix_game_answers_game_user", "game_id", "user_id"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    game_id = Column(Integer, ForeignKey("games.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    question_id = Column(String(40), nullable=False)
+    answer = Column(String(40), nullable=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class GamePreference(Base):
+    """Per-user game controls exposed in Settings."""
+    __tablename__ = "game_preferences"
+
+    __table_args__ = (
+        UniqueConstraint("user_id", name="uq_game_preference_user"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    invites_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    sounds_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
 class AuthVerificationCode(Base):
     """Secure OTP verification codes and password reset tokens."""
     __tablename__ = "auth_verification_codes"

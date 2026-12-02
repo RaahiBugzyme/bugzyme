@@ -726,3 +726,100 @@ class SearchListResponse(BaseModel):
     limit: int
     offset: int
     has_more: bool
+
+
+# ---------- tap-only couple games ----------
+
+GameType = Literal["this_or_that", "emoji_battle"]
+GameStatus = Literal["active", "completed", "declined", "expired"]
+
+
+class GameOption(BaseModel):
+    value: str
+    label: str
+    emoji: str
+
+
+class GameQuestion(BaseModel):
+    id: str
+    prompt: str
+    options: list[GameOption]
+
+
+class GamePartner(BaseModel):
+    user_id: int
+    name: str
+    photo_url: str | None = None
+
+
+class GameSummary(BaseModel):
+    id: int
+    match_id: int
+    chat_id: int
+    game_type: GameType
+    status: GameStatus
+    role: Literal["creator", "invitee"]
+    partner: GamePartner
+    created_at: datetime
+    expires_at: datetime
+    completed_at: datetime | None = None
+    score: int | None = None
+    total: int | None = None
+    score_percent: int | None = None
+    my_answered: bool = False
+    partner_answered: bool = False
+    awaiting_me: bool = False
+
+
+class GameResultRow(BaseModel):
+    question_id: str
+    prompt: str
+    my_answer: str
+    partner_answer: str
+    my_label: str
+    partner_label: str
+    same: bool
+
+
+class GameDetail(GameSummary):
+    questions: list[GameQuestion] = Field(default_factory=list)
+    my_answers: dict[str, str] = Field(default_factory=dict)
+    result: list[GameResultRow] = Field(default_factory=list)
+    icebreakers: list[str] = Field(default_factory=list)
+
+
+class GameListResponse(BaseModel):
+    games: list[GameSummary]
+    incoming_count: int = 0
+
+
+class GameChallengeCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    match_id: int = Field(gt=0)
+    game_type: GameType
+
+
+class GameAnswerItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question_id: str = Field(min_length=1, max_length=40)
+    answer: str = Field(min_length=1, max_length=40)
+
+
+class GameAnswersSubmit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    answers: list[GameAnswerItem] = Field(min_length=1, max_length=20)
+
+
+class GamePreferencesResponse(BaseModel):
+    invites_enabled: bool = True
+    sounds_enabled: bool = True
+
+
+class GamePreferencesUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    invites_enabled: bool | None = None
+    sounds_enabled: bool | None = None
