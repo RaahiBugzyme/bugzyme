@@ -136,7 +136,7 @@ export function SettingsPage() {
     try {
       const settings = await updateGameSettings({ invites_enabled: checked })
       setGameInvites(settings.invites_enabled)
-      showToast(settings.invites_enabled ? 'Game invites enabled 🎮' : 'Game invites off — koi challenge nahi bhej sakta')
+      showToast(settings.invites_enabled ? 'Game invites enabled 🎮' : 'Game invites off — no one can challenge you')
     } catch (cause) {
       setGameInvites(!checked)
       showToast(cause instanceof Error ? cause.message : 'Could not update game invites.')

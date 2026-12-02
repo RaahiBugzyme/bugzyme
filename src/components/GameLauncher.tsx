@@ -61,7 +61,7 @@ export function GameLauncher({ open, matchId, partnerName, onClose }: GameLaunch
           // Fall through to the visible error.
         }
       }
-      setError(cause instanceof Error ? cause.message : 'Game start nahi ho paya. Try again.')
+      setError(cause instanceof Error ? cause.message : 'Could not start the game. Try again.')
       setBusyType(null)
     }
   }
@@ -75,7 +75,7 @@ export function GameLauncher({ open, matchId, partnerName, onClose }: GameLaunch
           <div>
             <p className="game-launcher-eyebrow">🎮 BREAK THE ICE</p>
             <h2>Play with {partnerName}</h2>
-            <p className="game-launcher-sub">Sirf taps — koi typing nahi. Dono ka result baad me reveal hota hai.</p>
+            <p className="game-launcher-sub">Tap only — no typing. Both results are revealed after you both finish.</p>
           </div>
           <button type="button" className="game-launcher-close" onClick={onClose} aria-label="Close game picker">✕</button>
         </header>
@@ -107,7 +107,7 @@ export function GameLauncher({ open, matchId, partnerName, onClose }: GameLaunch
           })}
         </div>
 
-        <p className="game-launcher-foot">24h me expire · Sirf matched users · Result private</p>
+        <p className="game-launcher-foot">Expires in 24h · Matched users only · Private result</p>
       </section>
     </div>
   )

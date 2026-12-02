@@ -17,8 +17,8 @@ import '../styles/games.css'
 
 function errorMessage(cause: unknown, fallback: string) {
   if (cause instanceof ApiError) {
-    if (cause.status === 401) return 'Session expire ho gaya. Dobara sign in karo.'
-    if (cause.status === 404 || cause.status === 410) return 'Ye game ab available nahi hai.'
+    if (cause.status === 401) return 'Your session expired. Please sign in again.'
+    if (cause.status === 404 || cause.status === 410) return 'This game is no longer available.'
     return cause.message || fallback
   }
   return cause instanceof Error ? cause.message : fallback
@@ -48,9 +48,9 @@ function playTapTone() {
 }
 
 function resultHeadline(percent: number) {
-  if (percent >= 80) return { title: 'Certified vibe match 💫', sub: 'Tum dono ka taste almost same hai.' }
-  if (percent >= 50) return { title: 'Solid connection ✨', sub: 'Kuch cheezein same, kuch alag — perfect conversation material.' }
-  return { title: 'Opposites attract 😅', sub: 'Tum dono bilkul alag ho, aur wahi interesting hai.' }
+  if (percent >= 80) return { title: 'Certified vibe match 💫', sub: 'You two have almost identical taste.' }
+  if (percent >= 50) return { title: 'Solid connection ✨', sub: 'Some answers match, some differ — perfect conversation material.' }
+  return { title: 'Opposites attract 😅', sub: 'You two are completely different, and that is interesting.' }
 }
 
 export default function GamePage() {
@@ -81,7 +81,7 @@ export default function GamePage() {
     try {
       setGame(await fetchGame(id))
     } catch (cause) {
-      setError(errorMessage(cause, 'Game load nahi ho paya.'))
+      setError(errorMessage(cause, 'Could not load the game.'))
     } finally {
       setLoading(false)
     }
@@ -119,7 +119,7 @@ export default function GamePage() {
       )
       setGame(updated)
     } catch (cause) {
-      setError(errorMessage(cause, 'Answers submit nahi ho paye. Try again.'))
+      setError(errorMessage(cause, 'Could not submit your answers. Try again.'))
     } finally {
       setSubmitting(false)
     }
@@ -148,7 +148,7 @@ export default function GamePage() {
     try {
       setGame(await declineGame(game.id))
     } catch (cause) {
-      setError(errorMessage(cause, 'Game decline nahi ho paya.'))
+      setError(errorMessage(cause, 'Could not decline the game.'))
     } finally {
       setDeclining(false)
     }
@@ -162,7 +162,7 @@ export default function GamePage() {
       await sendTextMessage(game.chat_id, text)
       navigate(`/conversations/${game.chat_id}`)
     } catch (cause) {
-      setError(errorMessage(cause, 'Message send nahi hua.'))
+      setError(errorMessage(cause, 'Could not send the message.'))
       setSendingOpener(null)
     }
   }
@@ -171,10 +171,10 @@ export default function GamePage() {
     if (!game || nudgeSent) return
     setNudgeSent(true)
     try {
-      await sendTextMessage(game.chat_id, '🎮 Tumhara move hai — game khelo!')
+      await sendTextMessage(game.chat_id, '🎮 It\'s your move — play the game!')
     } catch {
       setNudgeSent(false)
-      setError('Nudge send nahi hua. Chat me directly message kar do.')
+      setError('Could not send the nudge. Message them directly in chat.')
     }
   }
 
@@ -198,20 +198,20 @@ export default function GamePage() {
           // Show the original error below.
         }
       }
-      setError(errorMessage(cause, 'Naya game start nahi ho paya.'))
+      setError(errorMessage(cause, 'Could not start a new game.'))
       setRestarting(false)
     }
   }
 
-  if (loading) return <main className="game-screen"><LoadingState label="Game load ho raha hai…" /></main>
+  if (loading) return <main className="game-screen"><LoadingState label="Loading game…" /></main>
 
   if (!game) {
     return (
       <main className="game-screen">
         <div className="game-status-card">
           <span className="game-status-emoji" aria-hidden="true">🎮</span>
-          <h1>Game nahi mila</h1>
-          <p role="alert">{error || 'Ye game exist nahi karta ya tum part nahi ho.'}</p>
+          <h1>Game not found</h1>
+          <p role="alert">{error || 'This game does not exist or you are not a participant.'}</p>
           <button type="button" className="game-primary-btn" onClick={() => navigate('/conversations')}>
             Back to chats
           </button>
@@ -262,14 +262,14 @@ export default function GamePage() {
           <h1 className="game-result-title">{headline.title}</h1>
           <p className="game-result-sub">{headline.sub}</p>
           <p className="game-result-count">
-            <strong>{game.score ?? 0}/{game.total ?? 0}</strong> answers same · {game.partner.name} ke saath
+            <strong>{game.score ?? 0}/{game.total ?? 0}</strong> answers same · with {game.partner.name}
           </p>
         </section>
 
         {error && <p className="game-error" role="alert">{error}</p>}
 
         <section className="game-openers">
-          <h2>Ek tap me baat shuru karo</h2>
+          <h2>Start a conversation with one tap</h2>
           <div className="game-opener-row">
             {game.icebreakers.map(opener => (
               <button
@@ -326,11 +326,11 @@ export default function GamePage() {
         </header>
         <div className="game-status-card">
           <span className="game-status-emoji" aria-hidden="true">{game.status === 'expired' ? '⏳' : '🙈'}</span>
-          <h1>{game.status === 'expired' ? 'Game expire ho gaya' : 'Game decline ho gaya'}</h1>
+          <h1>{game.status === 'expired' ? 'Game expired' : 'Game declined'}</h1>
           <p>
             {game.status === 'expired'
-              ? '24 ghante me dono ne nahi khela. Koi pressure nahi — naya round try karo.'
-              : `${game.partner.name} ne is round ko skip kiya. Tum koi aur game try kar sakte ho.`}
+              ? 'Both players did not play within 24 hours. No pressure — try a new round.'
+              : `${game.partner.name} skipped this round. You can try another game.`}
           </p>
           {error && <p className="game-error" role="alert">{error}</p>}
           <button type="button" className="game-primary-btn" onClick={() => void playAgain()} disabled={restarting}>
@@ -356,8 +356,8 @@ export default function GamePage() {
             <span className="game-waiting-pulse" />
           </div>
           <p className="game-eyebrow">YOUR MOVES ARE IN 🎯</p>
-          <h1>{game.partner.name} ka turn hai</h1>
-          <p>Tumne saare answers de diye. Jaise hi {game.partner.name} khelega, result dono ko dikh jayega.</p>
+          <h1>It&apos;s {game.partner.name}&apos;s turn</h1>
+          <p>You have submitted all your answers. As soon as {game.partner.name} plays, the result will be revealed to both of you.</p>
           <div className="game-waiting-dots" aria-hidden="true"><span /><span /><span /></div>
           {error && <p className="game-error" role="alert">{error}</p>}
           <button type="button" className="game-primary-btn" onClick={() => void nudgePartner()} disabled={nudgeSent}>
@@ -376,7 +376,7 @@ export default function GamePage() {
       <main className="game-screen">
         <div className="game-status-card">
           <h1>Round incomplete</h1>
-          <p>Questions load nahi ho paye. Chat me wapas jaake dobara try karo.</p>
+          <p>Questions could not load. Go back to chat and try again.</p>
           <button type="button" className="game-primary-btn" onClick={back}>Back to chat</button>
         </div>
       </main>
@@ -398,7 +398,7 @@ export default function GamePage() {
       </div>
 
       <section className="game-play-card" key={question.id}>
-        <p className="game-eyebrow">TAP ONE · {game.partner.name} ka same sawaal</p>
+        <p className="game-eyebrow">TAP ONE · Same question as {game.partner.name}</p>
         <h1 className="game-question">{question.prompt}</h1>
 
         <div className={`game-options${isEmoji ? ' emoji-grid' : ''}`}>
@@ -428,7 +428,7 @@ export default function GamePage() {
       </section>
 
       <p className="game-play-foot">
-        {submitting ? 'Submitting your answers…' : 'Answers submit hone ke baad hi save hote hain.'}
+        {submitting ? 'Submitting your answers…' : 'Answers are only saved after you submit.'}
       </p>
 
       {game.role === 'invitee' && (

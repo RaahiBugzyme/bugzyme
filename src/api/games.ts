@@ -122,12 +122,12 @@ export const gameLabels: Record<GameType, { title: string; emoji: string; taglin
     title: 'This or That',
     emoji: '🎯',
     tagline: '10 quick taps',
-    description: 'Same questions, alag choices. Dekho tum dono kitne same ho.',
+    description: 'Same questions, different choices. See how alike you two are.',
   },
   emoji_battle: {
     title: 'Emoji Battle',
     emoji: '😍',
     tagline: '6 emoji, 10 rounds',
-    description: 'Har situation pe ek emoji chuno. Same energy = point.',
+    description: 'Pick one emoji for each situation. Same energy = point.',
   },
 }

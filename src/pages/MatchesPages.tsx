@@ -580,7 +580,7 @@ export function ConversationsListPanel({ selectedChatId }: { selectedChatId?: nu
             <Link key={game.id} className="game-pending-card" to={`/games/${game.id}`}>
               <span className="game-pending-emoji" aria-hidden="true">{gameLabels[game.game_type].emoji}</span>
               <span className="game-pending-copy">
-                <strong>{game.partner.name} ne tumhe challenge kiya 🎮</strong>
+                <strong>{game.partner.name} challenged you 🎮</strong>
                 <span>{gameLabels[game.game_type].title} · {gameLabels[game.game_type].tagline}</span>
               </span>
               <span className="game-pending-cta">Play →</span>
