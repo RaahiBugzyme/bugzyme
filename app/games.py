@@ -68,7 +68,7 @@ THIS_OR_THAT: list[dict[str, Any]] = [
     },
     {
         "id": "sleep",
-        "prompt": "Night owl ya early bird?",
+        "prompt": "Night owl or early bird?",
         "options": [
             {"value": "night_owl", "label": "Night owl", "emoji": "🌙"},
             {"value": "early_bird", "label": "Early bird", "emoji": "🌅"},
@@ -116,7 +116,7 @@ THIS_OR_THAT: list[dict[str, Any]] = [
     },
     {
         "id": "chai_coffee",
-        "prompt": "Chai ya coffee?",
+        "prompt": "Chai or coffee?",
         "options": [
             {"value": "coffee", "label": "Coffee", "emoji": "☕"},
             {"value": "chai", "label": "Chai", "emoji": "🫖"},
@@ -124,7 +124,7 @@ THIS_OR_THAT: list[dict[str, Any]] = [
     },
     {
         "id": "social",
-        "prompt": "Big group ya one-on-one?",
+        "prompt": "Big group or one-on-one?",
         "options": [
             {"value": "group", "label": "Big group", "emoji": "🎊"},
             {"value": "one_on_one", "label": "One-on-one", "emoji": "🫂"},
@@ -135,16 +135,16 @@ THIS_OR_THAT: list[dict[str, Any]] = [
 # ---------- Emoji Battle ----------
 # Each question offers six emoji; the stored answer is the emoji itself.
 EMOJI_BATTLE: list[dict[str, Any]] = [
-    {"id": "mood", "prompt": "Aaj ka mood?", "options": ["😂", "😍", "🔥", "🥺", "😎", "🤔"]},
-    {"id": "first_date_vibe", "prompt": "First date pe vibe?", "options": ["😇", "😏", "🤩", "😬", "🥰", "😴"]},
-    {"id": "love_language", "prompt": "Tumhara love language?", "options": ["🫂", "🎁", "💬", "⏰", "🍳", "✨"]},
-    {"id": "text_reaction", "prompt": "Text dekhte hi reaction?", "options": ["🙈", "😍", "😐", "🤨", "😂", "🔥"]},
-    {"id": "crush_reply", "prompt": "Crush ne reply kiya toh?", "options": ["🥳", "😳", "🤭", "🏃", "💃", "🧘"]},
+    {"id": "mood", "prompt": "What's your mood today?", "options": ["😂", "😍", "🔥", "🥺", "😎", "🤔"]},
+    {"id": "first_date_vibe", "prompt": "First-date vibe?", "options": ["😇", "😏", "🤩", "😬", "🥰", "😴"]},
+    {"id": "love_language", "prompt": "Your love language?", "options": ["🫂", "🎁", "💬", "⏰", "🍳", "✨"]},
+    {"id": "text_reaction", "prompt": "Your reaction when a text arrives?", "options": ["🙈", "😍", "😐", "🤨", "😂", "🔥"]},
+    {"id": "crush_reply", "prompt": "Your crush replied — how do you feel?", "options": ["🥳", "😳", "🤭", "🏃", "💃", "🧘"]},
     {"id": "sunday", "prompt": "Ideal Sunday?", "options": ["🛌", "🍳", "🎮", "🌳", "🛍", "🎬"]},
-    {"id": "after_fight", "prompt": "Fight ke baad?", "options": ["🤗", "🍫", "💬", "🚶", "😤", "🎁"]},
-    {"id": "at_party", "prompt": "Party me tum?", "options": ["🕺", "📸", "🍕", "🧍", "🎤", "😎"]},
+    {"id": "after_fight", "prompt": "After a fight?", "options": ["🤗", "🍫", "💬", "🚶", "😤", "🎁"]},
+    {"id": "at_party", "prompt": "You at a party?", "options": ["🕺", "📸", "🍕", "🧍", "🎤", "😎"]},
     {"id": "rainy_day", "prompt": "Rainy day vibe?", "options": ["☔", "🫖", "🎧", "📚", "😴", "🍜"]},
-    {"id": "compliment", "prompt": "Compliment mila toh?", "options": ["😊", "😳", "😎", "🤭", "🥹", "💃"]},
+    {"id": "compliment", "prompt": "You get a compliment?", "options": ["😊", "😳", "😎", "🤭", "🥹", "💃"]},
     {"id": "late_night", "prompt": "Late night talk?", "options": ["🌙", "💬", "😂", "🫂", "🎧", "🥺"]},
     {"id": "vacation", "prompt": "Vacation mode?", "options": ["🏖", "🏔", "🛫", "🏕", "🏙", "🎢"]},
 ]
@@ -260,11 +260,11 @@ def build_icebreakers(
             continue
         if game_type == "this_or_that":
             label = option_label(game_type, question_id, mine)
-            ideas.append(f"Tum bhi {label} wale ho 😄")
+            ideas.append(f"You're a {label} person too 😄")
         else:
             ideas.append(f"Same emoji energy {mine} 😄")
         if len(ideas) >= 3:
             break
     if not ideas:
-        ideas.append("Hum bilkul alag taste wale hain 😅 challenge accepted?")
+        ideas.append("We have completely different taste 😅 challenge accepted?")
     return ideas
