@@ -18,6 +18,7 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { DatingProfileProvider } from './state/DatingProfileContext'
 import VerificationPage from './pages/VerificationPage'
+import GamePage from './pages/GamePage'
 
 const OnboardingPage = lazy(() => import('./pages/OnboardingPage'))
 
@@ -58,6 +59,7 @@ export default function App() {
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/auth/google/callback" element={<LoginPage />} />
           <Route path="/verification" element={<RequireAuth><VerificationPage /></RequireAuth>} />
+          <Route path="/games/:gameId" element={<RequireAuth><GamePage /></RequireAuth>} />
           <Route path="/onboarding" element={<RequireAuth><Navigate to="/onboarding/era" replace /></RequireAuth>} />
           <Route path="/onboarding/:step" element={<RequireAuth><Suspense fallback={null}><OnboardingPage /></Suspense></RequireAuth>} />
           <Route element={<RequireAuth><IntegrationLayout /></RequireAuth>}>
