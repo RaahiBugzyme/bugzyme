@@ -53,6 +53,7 @@ from app.ai.provider_controls import (
     enforce_ai_rate_limit,
     provider_consent_scope,
 )
+from . import games as game_catalog
 from . import models, schemas, verification_auto, verification_storage
 from . import storage as attachment_storage
 from .services import google_auth, email_service, sms_service
@@ -4355,6 +4356,30 @@ def _has_block_between(db: Session, first_user_id: int, second_user_id: int) -> 
     ).first() is not None
 
 
+def _delete_games_between_users(db: Session, first_user_id: int, second_user_id: int) -> int:
+    """Remove every game round for a pair, regardless of match state."""
+    match_ids = [
+        row[0]
+        for row in db.query(models.Match.id).filter(
+            or_(
+                and_(
+                    models.Match.user1_id == first_user_id,
+                    models.Match.user2_id == second_user_id,
+                ),
+                and_(
+                    models.Match.user1_id == second_user_id,
+                    models.Match.user2_id == first_user_id,
+                ),
+            )
+        ).all()
+    ]
+    if not match_ids:
+        return 0
+    return db.query(models.Game).filter(
+        models.Game.match_id.in_(match_ids)
+    ).delete(synchronize_session=False)
+
+
 def _require_verified_profile(db: Session, user_id: int) -> models.UserProfile:
     """Ensure the user has a discoverable dating profile.
 
@@ -5936,6 +5961,9 @@ def block_user(
         models.UserBlock.blocked_id == block.blocked_id
     ).first()
     if existing_block:
+        # A legacy block may predate games; keep the invariant explicit.
+        _delete_games_between_users(db, current_user.id, block.blocked_id)
+        db.commit()
         return existing_block
 
     # Create block
@@ -5960,6 +5988,8 @@ def block_user(
         match.is_active = False
         match.unmatched_at = utcnow()
         match.unmatch_reason = "user_blocked"
+    # Blocking must erase game rounds so neither side can read old answers.
+    _delete_games_between_users(db, current_user.id, block.blocked_id)
     if chat:
         invalidate_chat_ai_notifications(db, chat.id)
 
@@ -6315,6 +6345,11 @@ def unmatch(
     match.is_active = False
     match.unmatched_at = utcnow()
     match.unmatch_reason = "user_unmatched"
+    # Games belong to the match relationship; remove them with the match so a
+    # later re-match cannot expose an old round or score.
+    db.query(models.Game).filter(models.Game.match_id == match.id).delete(
+        synchronize_session=False
+    )
     invalidate_chat_ai_notifications(db, match.chat_id)
     db.commit()
 
@@ -6608,3 +6643,373 @@ def search_profiles(
         offset=offset,
         has_more=has_more,
     )
+
+
+# ============================================================
+# TAP-ONLY COUPLE GAMES
+# ============================================================
+
+def _expire_stale_games(db: Session) -> None:
+    """Lazily expire rounds whose 24-hour window has passed."""
+    changed = db.query(models.Game).filter(
+        models.Game.status == "active",
+        models.Game.expires_at < utcnow(),
+    ).update({models.Game.status: "expired"}, synchronize_session=False)
+    if changed:
+        db.commit()
+
+
+def _game_for_user(db: Session, game_id: int, user_id: int) -> models.Game:
+    game = db.get(models.Game, game_id)
+    if not game or user_id not in (game.created_by, game.invited_user_id):
+        # Same response as not-found so games cannot be enumerated.
+        raise HTTPException(404, "Game not found")
+    match = db.get(models.Match, game.match_id)
+    if not match or not match.is_active:
+        raise HTTPException(410, "This match is no longer active")
+    other_id = game.invited_user_id if game.created_by == user_id else game.created_by
+    if _has_block_between(db, user_id, other_id):
+        raise HTTPException(404, "Game not found")
+    return game
+
+
+def _game_answers_map(db: Session, game_id: int) -> dict[int, dict[str, str]]:
+    rows = db.query(models.GameAnswer).filter(models.GameAnswer.game_id == game_id).all()
+    answers: dict[int, dict[str, str]] = {}
+    for row in rows:
+        answers.setdefault(row.user_id, {})[row.question_id] = row.answer
+    return answers
+
+
+def _game_partner(db: Session, game: models.Game, user_id: int) -> dict[str, Any]:
+    other_id = game.invited_user_id if game.created_by == user_id else game.created_by
+    other_user = db.get(models.User, other_id)
+    profile = db.query(models.UserProfile).options(
+        selectinload(models.UserProfile.photos)
+    ).filter(models.UserProfile.user_id == other_id).first()
+    photos = [photo.photo_url for photo in (profile.photos or [])] if profile else []
+    name = None
+    if other_user:
+        name = other_user.full_name or other_user.username
+    return {
+        "user_id": other_id,
+        "name": name or "Raahi member",
+        "photo_url": photos[0] if photos else None,
+    }
+
+
+def _serialize_game(
+    db: Session,
+    game: models.Game,
+    user_id: int,
+    detail: bool = False,
+) -> dict[str, Any]:
+    question_ids = list(game.question_ids or [])
+    answers = _game_answers_map(db, game.id)
+    partner_id = game.invited_user_id if game.created_by == user_id else game.created_by
+    my_answers = answers.get(user_id, {})
+    partner_answers = answers.get(partner_id, {})
+    my_answered = bool(question_ids) and len(my_answers) >= len(question_ids)
+    partner_answered = bool(question_ids) and len(partner_answers) >= len(question_ids)
+
+    payload: dict[str, Any] = {
+        "id": game.id,
+        "match_id": game.match_id,
+        "chat_id": game.chat_id,
+        "game_type": game.game_type,
+        "status": game.status,
+        "role": "creator" if game.created_by == user_id else "invitee",
+        "partner": _game_partner(db, game, user_id),
+        "created_at": game.created_at,
+        "expires_at": game.expires_at,
+        "completed_at": game.completed_at,
+        "score": game.score,
+        "total": game.total,
+        "score_percent": game.score_percent,
+        "my_answered": my_answered,
+        "partner_answered": partner_answered,
+        "awaiting_me": game.status == "active" and not my_answered,
+    }
+
+    if detail:
+        questions = [
+            game_catalog.serialize_question(game.game_type, question)
+            for question in game_catalog.questions_for(game.game_type, question_ids)
+        ]
+        payload["questions"] = questions
+        payload["my_answers"] = my_answers
+        if game.status == "completed":
+            result_rows = []
+            for question in questions:
+                question_id = question["id"]
+                mine = my_answers.get(question_id, "")
+                theirs = partner_answers.get(question_id, "")
+                result_rows.append({
+                    "question_id": question_id,
+                    "prompt": question["prompt"],
+                    "my_answer": mine,
+                    "partner_answer": theirs,
+                    "my_label": game_catalog.option_label(game.game_type, question_id, mine),
+                    "partner_label": game_catalog.option_label(game.game_type, question_id, theirs),
+                    "same": mine == theirs,
+                })
+            payload["result"] = result_rows
+            payload["icebreakers"] = game_catalog.build_icebreakers(
+                game.game_type, question_ids, my_answers, partner_answers
+            )
+    return payload
+
+
+def _game_preferences_payload(db: Session, user_id: int) -> dict[str, Any]:
+    preference = db.query(models.GamePreference).filter(
+        models.GamePreference.user_id == user_id
+    ).first()
+    if not preference:
+        return {"invites_enabled": True, "sounds_enabled": True}
+    return {
+        "invites_enabled": preference.invites_enabled,
+        "sounds_enabled": preference.sounds_enabled,
+    }
+
+
+@app.get("/api/v1/games/settings", response_model=schemas.GamePreferencesResponse)
+def get_game_settings(
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return _game_preferences_payload(db, current_user.id)
+
+
+@app.patch("/api/v1/games/settings", response_model=schemas.GamePreferencesResponse)
+def update_game_settings(
+    payload: schemas.GamePreferencesUpdate,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    preference = db.query(models.GamePreference).filter(
+        models.GamePreference.user_id == current_user.id
+    ).first()
+    if not preference:
+        preference = models.GamePreference(user_id=current_user.id)
+        db.add(preference)
+    if payload.invites_enabled is not None:
+        preference.invites_enabled = payload.invites_enabled
+    if payload.sounds_enabled is not None:
+        preference.sounds_enabled = payload.sounds_enabled
+    db.commit()
+    db.refresh(preference)
+    return {
+        "invites_enabled": preference.invites_enabled,
+        "sounds_enabled": preference.sounds_enabled,
+    }
+
+
+@app.get("/api/v1/games", response_model=schemas.GameListResponse)
+def list_games(
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    match_id: int | None = Query(default=None, gt=0),
+    chat_id: int | None = Query(default=None, gt=0),
+    limit: int = Query(default=30, ge=1, le=100),
+):
+    """List the current user's games, newest first.
+
+    ``incoming_count`` powers the unread-style game badge in Chat.
+    """
+    _expire_stale_games(db)
+    query = db.query(models.Game).join(
+        models.Match, models.Match.id == models.Game.match_id
+    ).filter(
+        or_(
+            models.Game.created_by == current_user.id,
+            models.Game.invited_user_id == current_user.id,
+        ),
+        models.Game.status.in_(("active", "completed")),
+        models.Match.is_active == True,  # noqa: E712
+    )
+    if match_id is not None:
+        query = query.filter(models.Game.match_id == match_id)
+    if chat_id is not None:
+        query = query.filter(models.Game.chat_id == chat_id)
+    games = query.order_by(models.Game.created_at.desc()).limit(limit).all()
+
+    incoming = db.query(models.Game).join(
+        models.Match, models.Match.id == models.Game.match_id
+    ).filter(
+        models.Game.invited_user_id == current_user.id,
+        models.Game.status == "active",
+        models.Match.is_active == True,  # noqa: E712
+    ).count()
+
+    return {
+        "games": [_serialize_game(db, game, current_user.id) for game in games],
+        "incoming_count": incoming,
+    }
+
+
+@app.post(
+    "/api/v1/games/challenges",
+    response_model=schemas.GameDetail,
+    status_code=201,
+)
+def create_game_challenge(
+    payload: schemas.GameChallengeCreate,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Challenge a matched user to a tap-only game."""
+    if not game_catalog.is_supported_game_type(payload.game_type):
+        raise HTTPException(422, "Unsupported game type")
+
+    match = db.get(models.Match, payload.match_id)
+    if not match:
+        raise HTTPException(404, "Match not found")
+    if current_user.id not in (match.user1_id, match.user2_id):
+        raise HTTPException(404, "Match not found")
+    if not match.is_active:
+        raise HTTPException(410, "This match is no longer active")
+
+    invited_user_id = match.user2_id if match.user1_id == current_user.id else match.user1_id
+    if _has_block_between(db, current_user.id, invited_user_id):
+        raise HTTPException(404, "Match not found")
+
+    invitee_preferences = db.query(models.GamePreference).filter(
+        models.GamePreference.user_id == invited_user_id
+    ).first()
+    if invitee_preferences and not invitee_preferences.invites_enabled:
+        raise HTTPException(403, "This user is not accepting game invites right now.")
+
+    _expire_stale_games(db)
+    existing = db.query(models.Game).filter(
+        models.Game.match_id == match.id,
+        models.Game.status == "active",
+    ).first()
+    if existing:
+        raise HTTPException(
+            409,
+            detail={
+                "message": "A game is already in progress for this match.",
+                "game_id": existing.id,
+            },
+        )
+
+    game = models.Game(
+        match_id=match.id,
+        chat_id=match.chat_id,
+        game_type=payload.game_type,
+        status="active",
+        created_by=current_user.id,
+        invited_user_id=invited_user_id,
+        question_ids=game_catalog.select_question_ids(payload.game_type),
+        expires_at=utcnow() + timedelta(hours=game_catalog.GAME_TTL_HOURS),
+    )
+    db.add(game)
+    db.commit()
+    db.refresh(game)
+    return _serialize_game(db, game, current_user.id, detail=True)
+
+
+@app.get("/api/v1/games/{game_id}", response_model=schemas.GameDetail)
+def get_game(
+    game_id: int,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _expire_stale_games(db)
+    game = _game_for_user(db, game_id, current_user.id)
+    return _serialize_game(db, game, current_user.id, detail=True)
+
+
+@app.post("/api/v1/games/{game_id}/answers", response_model=schemas.GameDetail)
+def submit_game_answers(
+    game_id: int,
+    payload: schemas.GameAnswersSubmit,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Submit all answers for one player in a single request."""
+    _expire_stale_games(db)
+    game = _game_for_user(db, game_id, current_user.id)
+    if game.status == "expired":
+        raise HTTPException(409, "This game has expired. Start a new one.")
+    if game.status != "active":
+        raise HTTPException(409, "This game is no longer accepting answers.")
+
+    question_ids = list(game.question_ids or [])
+    submitted = {item.question_id: item.answer for item in payload.answers}
+    if len(submitted) != len(payload.answers):
+        raise HTTPException(422, "Each question can only be answered once.")
+    if set(submitted) != set(question_ids):
+        raise HTTPException(422, "Answers must cover every question in this round.")
+    for question_id, answer in submitted.items():
+        if not game_catalog.is_valid_answer(game.game_type, question_id, answer):
+            raise HTTPException(422, "One or more answers are not valid for this round.")
+
+    already_answered = db.query(models.GameAnswer.id).filter(
+        models.GameAnswer.game_id == game.id,
+        models.GameAnswer.user_id == current_user.id,
+    ).first()
+    if already_answered:
+        raise HTTPException(409, "You already played this round.")
+
+    for question_id in question_ids:
+        db.add(models.GameAnswer(
+            game_id=game.id,
+            user_id=current_user.id,
+            question_id=question_id,
+            answer=submitted[question_id],
+        ))
+    db.flush()
+
+    answers = _game_answers_map(db, game.id)
+    player_ids = [game.created_by, game.invited_user_id]
+    if all(len(answers.get(player_id, {})) >= len(question_ids) for player_id in player_ids):
+        same, total, percent = game_catalog.compute_score(
+            game.game_type, question_ids, answers
+        )
+        game.status = "completed"
+        game.score = same
+        game.total = total
+        game.score_percent = percent
+        game.completed_at = utcnow()
+
+    db.commit()
+    db.refresh(game)
+    return _serialize_game(db, game, current_user.id, detail=True)
+
+
+@app.post("/api/v1/games/{game_id}/decline", response_model=schemas.GameDetail)
+def decline_game(
+    game_id: int,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    game = _game_for_user(db, game_id, current_user.id)
+    if game.invited_user_id != current_user.id:
+        raise HTTPException(403, "Only the invited player can decline this game.")
+    if game.status != "active":
+        raise HTTPException(409, "This game is no longer active.")
+    game.status = "declined"
+    db.commit()
+    db.refresh(game)
+    return _serialize_game(db, game, current_user.id, detail=True)
+
+
+@app.delete("/api/v1/games/history")
+def clear_game_history(
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Delete finished game rounds for the current user.
+
+    Active rounds are kept so a live challenge is never silently cancelled.
+    """
+    deleted = db.query(models.Game).filter(
+        or_(
+            models.Game.created_by == current_user.id,
+            models.Game.invited_user_id == current_user.id,
+        ),
+        models.Game.status.in_(("completed", "declined", "expired")),
+    ).delete(synchronize_session=False)
+    db.commit()
+    return {"deleted": deleted}
