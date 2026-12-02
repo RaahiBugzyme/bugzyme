@@ -8,3 +8,10 @@ export function shouldOfferDevelopmentVerificationContinuation(
 ) {
   return developmentBuild && pendingReview
 }
+
+/**
+ * Skipping only dismisses the verification screen for now. It never grants the
+ * verified badge and never unlocks verification-only actions; the badge stays
+ * earned through the backend review workflow.
+ */
+export const verificationSkipDestination = '/discover'

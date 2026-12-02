@@ -6,9 +6,11 @@ import { LoadingState } from '../components/LoadingState'
 import { useAuth } from '../state/AuthContext'
 import { useDatingProfile } from '../state/DatingProfileContext'
 import { isVerificationApproved } from '../routing/onboardingDestination'
+import { verificationSkipDestination } from '../routing/verificationContinuation'
 import '../styles/onboarding-flow.css'
 import '../styles/verification-v3.css'
 import '../styles/verification-dev.css'
+import '../styles/verification-skip.css'
 
 type IdType = 'id_college' | 'id_work' | 'id_govt'
 const idOptions: Array<{ value: IdType; label: string; icon: string }> = [
@@ -202,7 +204,16 @@ export default function VerificationPage() {
         ← Back
       </button>
       <span className="step-label">Verification Required</span>
-      <div className="step-dots" aria-label="Verification step"><span className="dot active" /><span className="dot" /><span className="dot" /><span className="dot" /></div>
+      <div className="verification-v3-step-actions">
+        <div className="step-dots" aria-label="Verification step"><span className="dot active" /><span className="dot" /><span className="dot" /><span className="dot" /></div>
+        <button
+          type="button"
+          className="verification-skip-link"
+          onClick={() => navigate(verificationSkipDestination)}
+        >
+          Skip for now
+        </button>
+      </div>
     </div>
     <section className="verification-v3-content">
       <h1 className="stitle fiu">Prove you're real,<br />not AI <span className="e e-wiggle">🛡️</span></h1>

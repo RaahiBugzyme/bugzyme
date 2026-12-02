@@ -1,0 +1,28 @@
+.verification-v3-step-row .verification-v3-step-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.verification-skip-link {
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--ep) 42%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, .72);
+  font: 600 .72rem 'DM Sans', sans-serif;
+  letter-spacing: .02em;
+  cursor: pointer;
+  transition: color .16s, border-color .16s, background .16s;
+}
+
+.verification-skip-link:hover {
+  color: var(--white);
+  border-color: color-mix(in srgb, var(--ep) 70%, transparent);
+  background: color-mix(in srgb, var(--ep) 16%, transparent);
+}
+
+.verification-skip-link:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
