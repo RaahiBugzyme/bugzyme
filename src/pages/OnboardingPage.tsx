@@ -79,6 +79,29 @@ export default function OnboardingPage() {
     navigate(`/onboarding/${to}`)
   }
 
+  function skipStep() {
+    setError('')
+    setDobError('')
+    if (step === 'era') {
+      if (!draft.era && !profile?.era) updateDraft({ era: selectedEra })
+      navigate('/onboarding/situationship')
+      return
+    }
+    if (step === 'situationship') {
+      if (!draft.vibe && !profile?.vibe_tag) updateDraft({ vibe: selectedTheme.vibes[0]?.name ?? '' })
+      navigate('/onboarding/preferences')
+      return
+    }
+    if (step === 'preferences') {
+      if (!draft.matchEra && !profile?.match_era_preference) updateDraft({ matchEra: 'any' })
+      navigate('/onboarding/profile')
+      return
+    }
+    if (step === 'profile') {
+      navigate(profile ? '/verification' : '/discover')
+    }
+  }
+
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
@@ -174,7 +197,10 @@ export default function OnboardingPage() {
             <span className="match-radio-v3" aria-hidden="true" />
           </button>
         })}</div>
-        <button className="onboarding-flow-primary btn-cta" disabled={!draft.era && !profile?.era} onClick={() => next('situationship')}>Next <span className="btn-arrow">→</span></button>
+        <div className="onboarding-flow-actions">
+          <button type="button" className="onboarding-flow-secondary" onClick={skipStep}>Skip for now</button>
+          <button className="onboarding-flow-primary btn-cta" disabled={!draft.era && !profile?.era} onClick={() => next('situationship')}>Next <span className="btn-arrow">→</span></button>
+        </div>
       </>}
       {step === 'situationship' && <>
         <h1>{selectedTheme.vibeTitle} <span className={`e ${selectedTheme.vibeHeadingAnimation}`}>{selectedTheme.vibeHeadingEmoji}</span></h1><p className="onboarding-flow-sub">{selectedTheme.vibeSubtitle}</p>
@@ -195,7 +221,7 @@ export default function OnboardingPage() {
             <span className="match-radio-v3" aria-hidden="true" />
           </button>
         ))}</div>
-        <div className="onboarding-flow-actions"><button className="onboarding-flow-secondary" onClick={() => next('era')}>← Back</button><button className="onboarding-flow-primary btn-cta" disabled={!draft.vibe && !profile?.vibe_tag} onClick={() => next('preferences')}>Next <span className="btn-arrow">→</span></button></div>
+        <div className="onboarding-flow-actions"><button className="onboarding-flow-secondary" onClick={() => next('era')}>← Back</button><button type="button" className="onboarding-flow-secondary" onClick={skipStep}>Skip for now</button><button className="onboarding-flow-primary btn-cta" disabled={!draft.vibe && !profile?.vibe_tag} onClick={() => next('preferences')}>Next <span className="btn-arrow">→</span></button></div>
       </>}
       {step === 'preferences' && <>
         <h1>{selectedTheme.matchTitle} <span className={`e match-era-heading-emoji ${selectedTheme.matchHeadingAnimation}`}>{selectedTheme.matchHeadingEmoji}</span></h1><p className="onboarding-flow-sub">Pick the era you want to match with.</p>
@@ -209,7 +235,7 @@ export default function OnboardingPage() {
             <span className="match-emoji-wrap-v3"><span className={`e ${option.animation}`}>{option.emoji}</span></span><span className="match-info-v3"><strong className="match-name-v3">{option.name}</strong><small className="match-desc-v3">{option.description}</small></span><span className="match-radio-v3" aria-hidden="true" />
           </button>)}
         </div>
-        <div className="onboarding-flow-actions"><button className="onboarding-flow-secondary" onClick={() => next('situationship')}>← Back</button><button className="onboarding-flow-primary match-era-cta btn-cta" disabled={!draft.matchEra} onClick={() => next('profile')}>Show me my matches <span className="btn-arrow">→</span></button></div>
+        <div className="onboarding-flow-actions"><button className="onboarding-flow-secondary" onClick={() => next('situationship')}>← Back</button><button type="button" className="onboarding-flow-secondary" onClick={skipStep}>Skip for now</button><button className="onboarding-flow-primary match-era-cta btn-cta" disabled={!draft.matchEra} onClick={() => next('profile')}>Show me my matches <span className="btn-arrow">→</span></button></div>
       </>}
       {step === 'profile' && <>
         <h1>Complete your profile ✨</h1><p className="onboarding-flow-sub">A few details help us show you eligible people.</p>
@@ -363,7 +389,7 @@ export default function OnboardingPage() {
           {photoProgress > 0 && <p role="status">Photo upload: {photoProgress}%</p>}
           <p className="onboarding-flow-privacy">Photos are saved to your profile and displayed to matches. You can customize your full interests, profession, and education on your Profile page.</p>
           {error && <p className="onboarding-flow-error" role="alert">{error}</p>}{success && <p role="status">{success}</p>}
-          <div className="onboarding-flow-actions"><button type="button" className="onboarding-flow-secondary" onClick={() => next('preferences')}>← Back</button><button className="onboarding-flow-primary" disabled={busy || !isDobValid}>{busy ? 'Saving…' : 'Save & continue'}</button></div>
+          <div className="onboarding-flow-actions"><button type="button" className="onboarding-flow-secondary" onClick={() => next('preferences')}>← Back</button><button type="button" className="onboarding-flow-secondary" onClick={skipStep}>Skip for now</button><button className="onboarding-flow-primary" disabled={busy || !isDobValid}>{busy ? 'Saving…' : 'Save & continue'}</button></div>
         </form>
       </>}
     </section>
