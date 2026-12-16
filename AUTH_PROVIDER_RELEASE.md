@@ -107,3 +107,14 @@ After reload, Google authorization returned HTTP 200 with `openid email profile`
 The deployments explicitly pin the approved integration commit. The repository PR remains unmerged and Render auto-deploy remains off; do not deploy an older `main` tip by accident.
 
 Final live backend health after configuration reload: HTTP 200 in approximately 0.33 seconds. Google completion is user-confirmed evidence; the other manual-account/browser checks above were executed by the agent. Mobile verification stays disabled at the user's explicit request.
+
+
+## Google callback cancellation fix ? 17 December 2026
+
+The user later clarified that returning from Google still did not let them enter. The earlier return-to-MaiBee confirmation did not establish that post-login navigation completed. A browser reproduction against the deployed frontend with mocked backend responses confirmed that both existing and new accounts stayed on `/auth/google/callback` with the Google loader active.
+
+Cause: the callback effect depended on `user`. `loginWithToken` publishes the authenticated user, which ran the effect cleanup before profile lookup/navigation finished; the next effect then skipped because a user existed. The fix keeps the callback effect tied to its URL and stable handlers, so publishing the user cannot cancel the same callback. Session validation, provider code exchange, onboarding and safe destination checks remain in place.
+
+Added `tests/googleCallback.browser.cjs` and `npm run test:google-callback`. The browser test mocks every backend request and validates existing-user Discover navigation, new-user onboarding navigation, and expired-state recovery, with exactly one token exchange in each case. It requires an installed `playwright-core` package (or `PLAYWRIGHT_CORE_PATH`) and Microsoft Edge by default (`AUTH_TEST_BROWSER` can select another installed channel). `AUTH_TEST_BASE_URL` can point to a local preview or the deployed static frontend. It never submits the synthetic code to the real backend.
+
+Before deployment: production build passed, all 156 frontend unit tests passed, and all three callback browser cases passed on the local production build. The defect was reproduced in the old live build before making the change. No backend or database change is part of this fix. SMS remains disabled and AI remains disabled.

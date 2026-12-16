@@ -41,11 +41,12 @@ export function LoginPage() {
     return postAuthenticationDestination(currentProfile, null, requestedPath)
   }, [setProfile, requestedPath])
 
-  // Handle Google OAuth callback if returned with code & state
+  // Handle Google OAuth callback if returned with code & state.
+  // Publishing the signed-in user must not cancel the callback that is doing it.
   useEffect(() => {
     const code = searchParams.get('code')
     const state = searchParams.get('state')
-    if (!code || !state || user) return
+    if (!code || !state) return
 
     const exchangeKey = `${code}:${state}`
     let active = true
@@ -89,7 +90,7 @@ export function LoginPage() {
     })()
 
     return () => { active = false }
-  }, [searchParams, user, loginWithToken, resolveDestination, navigate])
+  }, [searchParams, loginWithToken, resolveDestination, navigate])
 
   useEffect(() => {
     if (loading || !user) return
