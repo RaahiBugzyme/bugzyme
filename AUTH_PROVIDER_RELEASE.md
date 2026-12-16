@@ -9,7 +9,7 @@
 - `/api/v1/auth/capabilities` publishes availability and cooldown, never secrets or recipient lists. Phone UI supports international E.164 numbers and strips formatting spaces/parentheses/hyphens; unavailable SMS and resend controls are disabled.
 - New `/api/v1/auth/email/login/send-otp` and `/verify-otp` endpoints support existing-account email-code login. New authenticated `/api/v1/auth/email/send-otp` and `/verify-otp` verify the current user's email. UI offers email-code login and verification in account settings.
 - Password reset invalidates other outstanding recovery and email-login challenges. Existing password rules remain enforced.
-- Migration `d7a91f23b456` adds nullable `users.email_verified_at`; existing rows remain unchanged and no account must verify to continue using existing login. No production migration was run for this release.
+- Migration `d7a91f23b456` adds nullable `users.email_verified_at`; existing rows remain unchanged and no account must verify to continue using existing login. The additive migration was subsequently applied during the authorized deployment; see the deployment validation below.
 - Safe environment templates and Render blueprint retain Free, manual deployment, one worker and the existing AI pause.
 
 ## Required backend environment
@@ -49,7 +49,7 @@ For both email and SMS: minimum 60-second recipient cooldown, at most three send
 
 Client IP uses the ASGI client address; the app does not trust arbitrary `X-Forwarded-For` input. If Render presents a shared proxy address, the IP cap may conservatively throttle several test recipients together; the recipient/global caps still apply. Confirm trusted proxy forwarding before any broader rollout. No broad rollout is included here.
 
-## Provider/readiness checks
+## Provider/readiness checks before deployment (historical)
 
 Authenticated Render inspection: backend remains on Free; `AI_ENABLED=false`, `AI_INFERENCE_MODE=disabled`, `ENABLE_HEAVY_AI=false`. No environment values were changed.
 
@@ -68,7 +68,7 @@ Neon plan and records were not changed. No services, subscriptions, sender numbe
 5. Test password signup/login, email verification/login, both recovery methods and logout with synthetic accounts. For SMS, authorize one trial-verified recipient and enable only the needed flags, then check send/check/resend limits with that person's consent. Do not route a real send to an unverified or unapproved phone.
 6. Roll back by disabling SMS/email flags and redeploying the prior approved application commit. Leave the additive timestamp column in place; do not downgrade/drop it in production or delete database records.
 
-The current release is prepared, not deployed. Provider account readiness and the additive production migration are deployment blockers. Auth tests mock all provider sends; they do not establish carrier or inbox delivery.
+The release was subsequently deployed with user approval. See the deployment validation below for live results and remaining limitations. Mocked auth tests alone do not establish carrier or inbox delivery.
 
 ## References
 
@@ -89,3 +89,19 @@ The current release is prepared, not deployed. Provider account readiness and th
 The test logs are local at `.tmp-render-cli/auth-provider-tests-final.log`, `auth-frontend-tests-final.log`, and `auth-release-full-suite.log` outside this worktree. No production database records were changed by this implementation/test pass.
 
 A browser-discovered login handoff race is fixed in `LoginPage`: fetch the profile using the newly saved token instead of a React context callback still holding the pre-login user. This applies consistently to password, phone, email-code and Google login destinations.
+
+
+## Authorized deployment validation ? 17 December 2026 (Asia/Calcutta)
+
+- Both existing Render Free services deployed commit `060393c2f77cd2fd88823582b0e3e9dd8f9f4c4e`. Frontend deploy `dep-dchctjg473hc738vrtog`; backend was subsequently reloaded at the same commit (`dep-dchediivcj2c73c0d4tg`) to load newly configured Google credentials. No merge or subscription upgrade was performed.
+- Guarded Neon migration completed from `b6d1e4f7a9c2` to `d7a91f23b456`. Existing user count and `neon_auth` table inventory were verified unchanged; 19 public tables remain. No existing application records were deleted.
+- A MaiBee six-digit Twilio Verify service was created on the authenticated active Trial account and its SID saved directly in Render. No sender number, credits or subscription were purchased. No SMS was sent. The authorized phone was not listed as a verified trial recipient; the user subsequently requested that mobile verification remain deferred until budget permits. `SMS_ENABLED=false`, `SMS_REGISTRATION_ENABLED=false`, `SMS_LOGIN_ENABLED=false` remain in production. The rolling SMS daily cap is three reservations, and no recipient allowlist is configured.
+- Brevo send permissions were tested separately from read-only account/sender permissions. An authorized transactional test send returned HTTP 201, despite `/account` and `/senders` returning 403. Those read-only failures do not block transactional sending with this key. Inbox receipt was not independently observed.
+- Real browser test on the deployed app: visible password instructions, manual form registration/session establishment, profile creation, password login, and Discover/Matches/Conversations/Profile/Settings/Privacy/Help all passed. Signup took approximately 5.8 seconds and password login 2.2 seconds; page checks took approximately 1.5 seconds each. Browser/server error lists were empty. Only the newly created synthetic test account was deleted afterward.
+- The user-authorized email address was confirmed absent before a temporary test account was created. Live account creation returned 201, password login 200, authenticated email-verification send 200 via Brevo (approximately 1.08 seconds), and immediate resend 429 with Retry-After. Only that newly created test account was deleted afterward. No password or OTP was printed or saved in the report.
+- A first health request after startup took approximately 33.6 seconds; subsequent capabilities and Google checks were around 0.1 seconds. This is consistent with cold-start behavior, not a throughput/load test. The first Google check still saw pre-update credentials, so the backend was reloaded after the user added OAuth credentials.
+- AI remains disabled: `AI_ENABLED=false`, `AI_INFERENCE_MODE=disabled`, `ENABLE_HEAVY_AI=false`. No Neon plan or Render plan changes were made. Broader-suite legacy failures documented above have not been represented as resolved.
+
+After reload, Google authorization returned HTTP 200 with `openid email profile` scopes and the correct frontend callback. Clicking Continue with Google reached the real Google sign-in prompt, with no invalid-client, redirect-mismatch or access-blocked error. No Google password was requested or handled by the agent; completing the consent/callback and proving Google account creation/login still requires the user to sign in. The user was asked to confirm the completed journey. Evidence is stored locally in `.tmp-render-cli/auth-deployment-live-journey-results.json` (browser subdirectory), `live-authorized-email-flow.json`, `authorized-email-delivery-test.json`, `auth-provider-deploys.json`, and `live-auth-post-deploy.json`. No recipient addresses, phone numbers, access tokens, API secrets or OTP values are included in this repository report.
+
+The deployments explicitly pin the approved integration commit. The repository PR remains unmerged and Render auto-deploy remains off; do not deploy an older `main` tip by accident.
