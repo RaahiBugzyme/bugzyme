@@ -1,0 +1,2 @@
+# API + deterministic matching + remote inference. No local model packages.
+-r requirements-base.txt

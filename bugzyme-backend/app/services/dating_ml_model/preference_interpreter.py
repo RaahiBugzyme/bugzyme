@@ -86,6 +86,7 @@ class GeminiPreferenceClient:
     """Backend-only adapter for the official google-genai SDK."""
 
     def __init__(self, api_key: str, model: Optional[str] = None):
+        self._check_enabled()
         try:
             from google import genai
         except ImportError as error:
@@ -97,6 +98,7 @@ class GeminiPreferenceClient:
             raise GeminiProviderUnavailable("Gemini client could not be initialized") from error
 
     def __call__(self, request: str) -> Any:
+        self._check_enabled()
         prompt = (
             "Interpret this dating preference request. Return JSON only with exactly one of these shapes: "
             '{"status":"clarification_required","question":"..."} or '
@@ -120,6 +122,12 @@ class GeminiPreferenceClient:
             raise
         except Exception as error:
             raise GeminiProviderUnavailable("Gemini request failed") from error
+
+
+    @staticmethod
+    def _check_enabled() -> None:
+        if os.getenv("AI_ENABLED", "true").strip().lower() not in {"true", "1", "yes"}:
+            raise GeminiProviderUnavailable("AI features are temporarily paused")
 
 
 def _parse_json_response(text: str) -> Dict[str, Any]:
@@ -181,7 +189,8 @@ def _configured_client() -> Optional[Callable[[str], Any]]:
 def interpret_preference_request(request: str, ai_client: Optional[Callable[[str], Any]] = None) -> Dict[str, Any]:
     if not isinstance(request, str):
         raise ValueError("request must be text")
-    client = ai_client or _configured_client()
+    enabled = os.getenv("AI_ENABLED", "true").strip().lower() in {"true", "1", "yes"}
+    client = (ai_client or _configured_client()) if enabled else None
     if client is None:
         raw = _local_interpret(request)
     else:

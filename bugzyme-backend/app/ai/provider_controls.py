@@ -77,7 +77,18 @@ def provider_consent_scope(guard: Callable[[], bool]) -> Iterator[None]:
         _consent_guard.reset(token)
 
 
+def ai_enabled() -> bool:
+    """A reversible global pause; invalid explicit values fail closed."""
+    return os.getenv("AI_ENABLED", "true").strip().lower() in {"true", "1", "yes"}
+
+
+def assert_ai_enabled() -> None:
+    if not ai_enabled():
+        raise AIProviderUnavailable("AI features are temporarily paused")
+
+
 def assert_provider_consent() -> None:
+    assert_ai_enabled()
     guard = _consent_guard.get()
     if guard is None or not guard():
         raise AIProviderConsentRequired("Explicit AI provider-processing consent is required")
