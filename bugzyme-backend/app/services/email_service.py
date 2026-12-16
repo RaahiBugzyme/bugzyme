@@ -3,16 +3,16 @@ Email delivery service for verification OTPs and secure password-reset links.
 
 Strict Security:
 - Never logs OTP codes or reset tokens to stdout/logs.
-- Uses standard RFC 5322 MIME messages and STARTTLS/SSL for SMTP delivery.
-- Fails securely if SMTP configuration is missing or transmission fails.
+- Uses Brevo transactional email over HTTPS only.
+- Fails securely when configuration is missing or transmission fails.
 - Never falls back to logging codes in logs when unconfigured.
 """
 from __future__ import annotations
 
 import logging
-import smtplib
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
+import json
+import urllib.request
+import urllib.error
 from typing import Optional
 
 from app.core.config import settings
@@ -27,6 +27,8 @@ _mock_mode: bool = False
 def enable_mock_delivery(enabled: bool = True) -> None:
     """Toggle mock delivery mode for testing."""
     global _mock_mode
+    if enabled and settings.PRODUCTION_MODE:
+        raise RuntimeError("Mock email delivery is forbidden in production.")
     _mock_mode = enabled
     if not enabled:
         _mock_deliveries.clear()
@@ -43,10 +45,11 @@ def clear_mock_deliveries() -> None:
 
 
 def is_email_configured() -> bool:
-    """Check if SMTP credentials are configured or mock mode is active."""
+    """Check Brevo HTTPS configuration; no SMTP fallback."""
     if _mock_mode:
         return True
-    return bool(settings.SMTP_HOST and settings.SMTP_HOST.strip())
+    return bool(settings.EMAIL_ENABLED and settings.EMAIL_PROVIDER == "brevo"
+                and settings.BREVO_API_KEY.strip() and settings.BREVO_FROM_EMAIL.strip())
 
 
 def send_password_reset_otp_email(recipient_email: str, otp_code: str) -> None:
@@ -56,19 +59,18 @@ def send_password_reset_otp_email(recipient_email: str, otp_code: str) -> None:
     """
     if not is_email_configured():
         raise RuntimeError(
-            "Email service is not configured. Please set SMTP_HOST, SMTP_PORT, SMTP_USER, "
-            "and SMTP_PASSWORD in backend/.env"
+            "Email delivery is unavailable."
         )
 
-    subject = "Your Raahi Password Reset Code"
+    subject = "Your MaiBee Password Reset Code"
     text_content = (
         f"Hello,\n\n"
-        f"We received a request to reset your password for your Raahi account.\n\n"
+        f"We received a request to reset your password for your MaiBee account.\n\n"
         f"Your 6-digit verification code is:\n"
         f"{otp_code}\n\n"
         f"This code will expire in 10 minutes.\n\n"
         f"If you did not request this password reset, please ignore this email.\n\n"
-        f"— The Raahi Team"
+        f"— The MaiBee Team"
     )
 
     html_content = f"""<!DOCTYPE html>
@@ -95,7 +97,7 @@ def send_password_reset_otp_email(recipient_email: str, otp_code: str) -> None:
 </body>
 </html>"""
 
-    _send_smtp_email(recipient_email, subject, text_content, html_content)
+    _send_email(recipient_email, subject, text_content, html_content)
 
 
 def send_password_reset_link_email(recipient_email: str, reset_url: str) -> None:
@@ -105,19 +107,18 @@ def send_password_reset_link_email(recipient_email: str, reset_url: str) -> None
     """
     if not is_email_configured():
         raise RuntimeError(
-            "Email service is not configured. Please set SMTP_HOST, SMTP_PORT, SMTP_USER, "
-            "and SMTP_PASSWORD in backend/.env"
+            "Email delivery is unavailable."
         )
 
-    subject = "Reset Your Raahi Password"
+    subject = "Reset Your MaiBee Password"
     text_content = (
         f"Hello,\n\n"
-        f"We received a request to reset your password for your Raahi account.\n\n"
+        f"We received a request to reset your password for your MaiBee account.\n\n"
         f"Click the link below to set a new password:\n"
         f"{reset_url}\n\n"
         f"This link will expire in 1 hour and can only be used once.\n\n"
         f"If you did not request this, please ignore this email.\n\n"
-        f"— The Raahi Team"
+        f"— The MaiBee Team"
     )
 
     html_content = f"""<!DOCTYPE html>
@@ -144,10 +145,10 @@ def send_password_reset_link_email(recipient_email: str, reset_url: str) -> None
 </body>
 </html>"""
 
-    _send_smtp_email(recipient_email, subject, text_content, html_content)
+    _send_email(recipient_email, subject, text_content, html_content)
 
 
-def _send_smtp_email(to_email: str, subject: str, text_content: str, html_content: Optional[str] = None) -> None:
+def _send_email(to_email: str, subject: str, text_content: str, html_content: Optional[str] = None) -> None:
     if _mock_mode:
         _mock_deliveries.append({
             "to": to_email,
@@ -158,42 +159,35 @@ def _send_smtp_email(to_email: str, subject: str, text_content: str, html_conten
         logger.info("Mock email recorded for recipient domain: %s", to_email.split("@")[-1])
         return
 
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = subject
-    from_email = settings.SMTP_FROM_EMAIL
-    if (not from_email or from_email == "noreply@raahi.app") and settings.SMTP_USER and "@" in settings.SMTP_USER:
-        from_email = settings.SMTP_USER
-    from_addr = f"{settings.SMTP_FROM_NAME} <{from_email}>" if settings.SMTP_FROM_NAME else from_email
-    msg["From"] = from_addr
-    msg["To"] = to_email
-
-    msg.attach(MIMEText(text_content, "plain", "utf-8"))
+    if not is_email_configured():
+        raise RuntimeError("Email delivery is unavailable.")
+    payload = {
+        "sender": {"email": settings.BREVO_FROM_EMAIL, "name": settings.BREVO_FROM_NAME},
+        "to": [{"email": to_email}], "subject": subject, "textContent": text_content,
+    }
     if html_content:
-        msg.attach(MIMEText(html_content, "html", "utf-8"))
-
-    server = None
+        payload["htmlContent"] = html_content
+    request = urllib.request.Request(
+        "https://api.brevo.com/v3/smtp/email",
+        data=json.dumps(payload).encode("utf-8"), method="POST",
+        headers={"api-key": settings.BREVO_API_KEY, "Content-Type": "application/json", "Accept": "application/json"},
+    )
+    # No automatic retries: a timeout may occur after the provider accepted a send.
     try:
-        if settings.SMTP_PORT == 465:
-            server = smtplib.SMTP_SSL(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15)
-        else:
-            server = smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15)
-            if settings.SMTP_USE_TLS:
-                server.starttls()
+        with urllib.request.urlopen(request, timeout=10) as response:
+            if response.status != 201:
+                raise RuntimeError("Email delivery is unavailable.")
+    except Exception:
+        # Provider bodies can contain recipient addresses and credentials.
+        logger.warning("Brevo transactional email request failed")
+        raise RuntimeError("Email delivery is unavailable.") from None
 
-        if settings.SMTP_USER and settings.SMTP_PASSWORD:
-            server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
 
-        server.sendmail(from_email, [to_email], msg.as_string())
-        logger.info("Successfully dispatched email to recipient domain: %s", to_email.split("@")[-1])
-    except Exception as exc:
-        logger.error("Failed to send email via SMTP: %s", exc)
-        raise RuntimeError(f"Could not send email: {exc}") from exc
-    finally:
-        if server is not None:
-            try:
-                server.quit()
-            except Exception:
-                try:
-                    server.close()
-                except Exception:
-                    pass
+def send_email_verification_otp(recipient_email: str, otp_code: str) -> None:
+    _send_email(recipient_email, "Verify your MaiBee email",
+                f"Your MaiBee email verification code is {otp_code}. It expires in 10 minutes. Do not share it.")
+
+
+def send_login_otp_email(recipient_email: str, otp_code: str) -> None:
+    _send_email(recipient_email, "Your MaiBee sign-in code",
+                f"Your MaiBee sign-in code is {otp_code}. It expires in 10 minutes. Do not share it.")

@@ -57,6 +57,7 @@ class UserPublic(_FromOrm):
 
 
 class UserResponse(UserPublic):
+    email_verified_at: datetime | None = None
     email: str
     phone_number: str | None = None
     auth_provider: str = "local"
@@ -162,10 +163,12 @@ class GoogleCallbackRequest(BaseModel):
 
 
 class PhoneSendOtpRequest(BaseModel):
+    intent: Literal["login", "register"] = "login"
     phone_number: str = Field(pattern=PHONE_PATTERN, description="E.164 phone number, e.g. +919876543210")
 
 
 class PhoneVerifyOtpRequest(BaseModel):
+    intent: Literal["login", "register"] = "login"
     phone_number: str = Field(pattern=PHONE_PATTERN)
     otp: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
     full_name: str | None = Field(default=None, max_length=80)
@@ -736,3 +739,15 @@ class SearchListResponse(BaseModel):
     limit: int
     offset: int
     has_more: bool
+
+
+class EmailOtpRequest(BaseModel):
+    email: str = Field(max_length=254, pattern=EMAIL_PATTERN)
+
+
+class EmailOtpLoginRequest(EmailOtpRequest):
+    otp: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
+
+
+class EmailVerificationRequest(BaseModel):
+    otp: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")

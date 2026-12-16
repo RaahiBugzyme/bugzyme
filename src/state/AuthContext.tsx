@@ -6,6 +6,7 @@ export interface CurrentUser {
   username: string
   full_name: string | null
   bio: string | null
+  email_verified_at?: string | null
   email: string
   phone_number?: string | null
   auth_provider?: string

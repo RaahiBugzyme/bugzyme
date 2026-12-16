@@ -96,32 +96,21 @@ def test_google_auth_url_endpoint_rejects_unapproved_redirect(monkeypatch):
     assert "not configured" in response.json()["detail"]
 
 
-def test_phone_otp_delivery_failure_discards_unused_code(monkeypatch):
+def test_phone_otp_delivery_failure_consumes_budget_and_invalidates_challenge(monkeypatch):
     db = database.SessionLocal()
-
-    def override_db():
-        yield db
-
-    monkeypatch.setattr(sms_service, "is_sms_configured", lambda: True)
-
-    def fail_delivery(phone_number, otp_code):
-        raise RuntimeError("provider unavailable")
-
-    monkeypatch.setattr(sms_service, "send_sms_otp", fail_delivery)
-    main.app.dependency_overrides[main.get_db] = override_db
+    monkeypatch.setattr(sms_service, "is_flow_enabled", lambda intent: True)
+    monkeypatch.setattr(sms_service, "is_recipient_allowed", lambda phone: True)
+    def fail_delivery(phone):
+        raise sms_service.SMSProviderError()
+    monkeypatch.setattr(sms_service, "start_verification", fail_delivery)
     try:
         with TestClient(main.app) as client:
-            response = client.post(
-                "/api/v1/auth/phone/send-otp",
-                json={"phone_number": "+919876543210"},
-            )
+            response = client.post("/api/v1/auth/phone/send-otp", json={"phone_number": "+919876543210"})
         assert response.status_code == 503
-        assert "verification code" in response.json()["detail"]
-
-        db.rollback()
-        assert db.query(models.AuthVerificationCode).count() == 0
+        assert "unavailable" in response.json()["detail"]
+        assert db.query(models.AuthVerificationCode).filter_by(purpose="sms_budget").count() == 1
+        assert db.query(models.AuthVerificationCode).filter_by(purpose="twilio_verify_login", used=False).count() == 0
     finally:
-        main.app.dependency_overrides.pop(main.get_db, None)
         db.close()
 
 
