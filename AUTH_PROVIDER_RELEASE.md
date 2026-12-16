@@ -89,4 +89,3 @@ The current release is prepared, not deployed. Provider account readiness and th
 The test logs are local at `.tmp-render-cli/auth-provider-tests-final.log`, `auth-frontend-tests-final.log`, and `auth-release-full-suite.log` outside this worktree. No production database records were changed by this implementation/test pass.
 
 A browser-discovered login handoff race is fixed in `LoginPage`: fetch the profile using the newly saved token instead of a React context callback still holding the pre-login user. This applies consistently to password, phone, email-code and Google login destinations.
-
