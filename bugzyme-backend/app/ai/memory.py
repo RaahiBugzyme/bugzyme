@@ -1,12 +1,19 @@
 
-from functools import lru_cache
+import logging
+import os
 import re
+from threading import Lock
 
-from sentence_transformers import CrossEncoder, SentenceTransformer
 from sqlalchemy.orm import Session
 
 from app.models import UserMemory
 from app.ai.provider_controls import sanitize_provider_text
+from app.ai.cloud_inference import (
+    EmbeddingBatch, EmbeddingProfile, get_cloud_inference, inference_mode,
+)
+from app.ai.provider_controls import AIProviderConsentRequired, AIProviderUnavailable
+
+logger = logging.getLogger(__name__)
 
 
 EMBEDDING_MODEL_NAME = (
@@ -20,33 +27,81 @@ DEFAULT_MIN_SIMILARITY = 0.30
 
 
 # ---------------------------------------------------------
-# MODELS
+# MODELS (lazy, CPU-only; no heavyweight import at startup)
 # ---------------------------------------------------------
 
-@lru_cache(maxsize=1)
+_EMBEDDING_MODEL = None
+_RERANKER_MODEL = None
+_MODEL_LOCK = Lock()
+
+
+def _is_heavy_ml_enabled() -> bool:
+    """Preserve production semantic AI by default; allow an explicit low-memory mode."""
+    return inference_mode() == 'local' and os.getenv("ENABLE_HEAVY_AI", "true").strip().lower() in {"true", "1", "yes"}
+
+
 def get_embedding_model():
-    return SentenceTransformer(EMBEDDING_MODEL_NAME)
+    """Load the embedding model on first use, or return None when disabled."""
+    global _EMBEDDING_MODEL
+    if not _is_heavy_ml_enabled():
+        return None
+    with _MODEL_LOCK:
+        if _EMBEDDING_MODEL is None:
+            try:
+                from sentence_transformers import SentenceTransformer
+
+                options = {'device': 'cpu'}
+                if os.getenv('LOCAL_EMBEDDING_REVISION'):
+                    options['revision'] = os.environ['LOCAL_EMBEDDING_REVISION']
+                _EMBEDDING_MODEL = SentenceTransformer(EMBEDDING_MODEL_NAME, **options)
+            except Exception as exc:
+                logger.warning("Embedding model unavailable: %s", exc)
+                return None
+    return _EMBEDDING_MODEL
 
 
-@lru_cache(maxsize=1)
 def get_reranker_model():
-    return CrossEncoder(RERANKER_MODEL_NAME)
+    """Load the reranker model on first use, or return None when disabled."""
+    global _RERANKER_MODEL
+    if not _is_heavy_ml_enabled():
+        return None
+    with _MODEL_LOCK:
+        if _RERANKER_MODEL is None:
+            try:
+                from sentence_transformers import CrossEncoder
+
+                options = {'device': 'cpu'}
+                if os.getenv('LOCAL_RERANK_REVISION'):
+                    options['revision'] = os.environ['LOCAL_RERANK_REVISION']
+                _RERANKER_MODEL = CrossEncoder(RERANKER_MODEL_NAME, **options)
+            except Exception as exc:
+                logger.warning("Reranker model unavailable: %s", exc)
+                return None
+    return _RERANKER_MODEL
 
 
 # ---------------------------------------------------------
 # EMBEDDINGS
 # ---------------------------------------------------------
 
-def generate_embedding(text: str) -> list[float]:
+def generate_embedding(text: str) -> list[float] | None:
+    """Legacy local column only. Cloud vectors must never be written here."""
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Text cannot be empty.")
 
-    embedding = get_embedding_model().encode(
-        text.strip(),
-        normalize_embeddings=True,
-    )
+    model = get_embedding_model()
+    if model is None:
+        return None
 
-    return embedding.tolist()
+    try:
+        embedding = model.encode(
+            text.strip(),
+            normalize_embeddings=True,
+        )
+        return embedding.tolist()
+    except Exception as exc:
+        logger.warning("Embedding generation failed: %s", exc)
+        return None
 
 
 # ---------------------------------------------------------
@@ -248,6 +303,115 @@ def memory_matches_topic(memory_text: str, topic: str) -> bool:
 # SEMANTIC MEMORY SEARCH
 # ---------------------------------------------------------
 
+def _stem(term: str) -> str:
+    for suffix in ("ing", "ed", "es", "s"):
+        if len(term) > 4 and term.endswith(suffix):
+            return term[: -len(suffix)]
+    return term
+
+
+def _search_memories_without_embeddings(
+    db: Session, user_id: int, query: str, limit: int, min_similarity: float
+) -> list[dict]:
+    """Lightweight, user-scoped text search used when heavy ML is disabled."""
+    lowered = query.casefold()
+    terms = {_stem(term) for term in re.findall(r"\w+", lowered) if len(term) > 2}
+    preference_query = contains_keyword(lowered, ("prefer", "style", "communicat", "like"))
+    rows = (
+        db.query(UserMemory)
+        .filter(UserMemory.user_id == user_id)
+        .order_by(UserMemory.created_at.desc(), UserMemory.id.desc())
+        .limit(100)
+        .all()
+    )
+    results = []
+    for memory in rows:
+        memory_terms = {
+            _stem(term)
+            for term in re.findall(r"\w+", (memory.memory_text or "").casefold())
+            if len(term) > 2
+        }
+        overlap = len(terms & memory_terms)
+        category_match = preference_query and memory.memory_type in {
+            "preference", "communication_style"
+        }
+        if not overlap and not category_match:
+            continue
+        score = round(
+            min(1.0, overlap / max(len(terms), 1) + (0.3 if category_match else 0.0)),
+            4,
+        )
+        if score < min_similarity:
+            continue
+        results.append({
+            "id": memory.id,
+            "memory_text": memory.memory_text,
+            "memory_type": memory.memory_type,
+            "confidence": memory.confidence,
+            "similarity": score,
+            "created_at": memory.created_at,
+        })
+        if len(results) >= limit:
+            break
+    return results
+
+
+def _search_cloud_memories(db, user_id, query, limit):
+    """Re-embed bounded user-scoped text; never compare legacy stored vectors."""
+    # A model-specific quality gate prevents reusing the old 0.30 threshold.
+    if os.getenv('CLOUDFLARE_QUALITY_VALIDATED', 'false').lower() != 'true':
+        return _search_memories_without_embeddings(db, user_id, query, limit, DEFAULT_MIN_SIMILARITY)
+    try:
+        from app.ai.provider_controls import assert_provider_consent
+        assert_provider_consent()
+        threshold = float(os.environ['CLOUDFLARE_MIN_SIMILARITY'])
+        if not -1 <= threshold <= 1:
+            raise ValueError('Invalid cloud similarity threshold')
+        rows = (
+            db.query(UserMemory).filter(UserMemory.user_id == user_id)
+            .order_by(UserMemory.created_at.desc(), UserMemory.id.desc()).limit(100).all()
+        )
+        if not rows:
+            return []
+        client = get_cloud_inference()
+        batch = client.embed([query] + [row.memory_text for row in rows], scope=f'user:{user_id}')
+        query_batch = EmbeddingBatch(batch.profile, batch.vectors[:1])
+        scores = query_batch.similarities(EmbeddingBatch(batch.profile, batch.vectors[1:]))
+        results = [dict(id=row.id, memory_text=row.memory_text, memory_type=row.memory_type,
+                        confidence=row.confidence, similarity=round(score, 4), created_at=row.created_at,
+                        embedding_profile=batch.profile.identity, _ai_scope=f'user:{user_id}')
+                   for row, score in zip(rows, scores) if score >= threshold]
+        return sorted(results, key=lambda row: (-row['similarity'], row['id']))[:limit]
+    except (AIProviderUnavailable, AIProviderConsentRequired, ValueError, KeyError):
+        # Do not log exception bodies: provider responses may contain private text.
+        return _search_memories_without_embeddings(db, user_id, query, limit, DEFAULT_MIN_SIMILARITY)
+
+
+def _search_local_memories(db, user_id, query, limit, min_similarity):
+    """Recompute a single local model space; legacy vectors have no provenance."""
+    model = get_embedding_model()
+    if model is None:
+        return _search_memories_without_embeddings(db, user_id, query, limit, min_similarity)
+    rows = (
+        db.query(UserMemory).filter(UserMemory.user_id == user_id)
+        .order_by(UserMemory.created_at.desc(), UserMemory.id.desc()).limit(100).all()
+    )
+    if not rows:
+        return []
+    try:
+        vectors = model.encode([query] + [row.memory_text for row in rows], normalize_embeddings=True, batch_size=8)
+        profile = EmbeddingProfile(EMBEDDING_MODEL_NAME, os.getenv('LOCAL_EMBEDDING_REVISION', 'pretrained-config'), 'pretrained-config')
+        batch = EmbeddingBatch(profile, tuple(tuple(float(x) for x in row) for row in vectors))
+        scores = EmbeddingBatch(profile, batch.vectors[:1]).similarities(EmbeddingBatch(profile, batch.vectors[1:]))
+        result = [dict(id=row.id, memory_text=row.memory_text, memory_type=row.memory_type,
+                       confidence=row.confidence, similarity=round(score, 4), created_at=row.created_at,
+                       embedding_profile=profile.identity)
+                  for row, score in zip(rows, scores) if score >= min_similarity]
+        return sorted(result, key=lambda row: (-row['similarity'], row['id']))[:limit]
+    except (ValueError, RuntimeError):
+        return _search_memories_without_embeddings(db, user_id, query, limit, min_similarity)
+
+
 def search_memories(
     db: Session,
     user_id: int,
@@ -274,47 +438,10 @@ def search_memories(
     if not -1.0 <= min_similarity <= 1.0:
         raise ValueError("min_similarity must be between -1 and 1.")
 
-    query_embedding = generate_embedding(query.strip())
+    if inference_mode() == 'cloudflare':
+        return _search_cloud_memories(db, user_id, query.strip(), limit)
 
-    distance = UserMemory.embedding.cosine_distance(query_embedding)
-
-    matches = (
-        db.query(
-            UserMemory,
-            distance.label("distance"),
-        )
-        .filter(
-            UserMemory.user_id == user_id,
-            UserMemory.embedding.is_not(None),
-        )
-        .order_by(distance.asc())
-        .limit(limit)
-        .all()
-    )
-
-    results = []
-
-    for memory, distance_value in matches:
-        if distance_value is None:
-            continue
-
-        similarity = 1.0 - float(distance_value)
-
-        if similarity < min_similarity:
-            continue
-
-        results.append(
-            {
-                "id": memory.id,
-                "memory_text": memory.memory_text,
-                "memory_type": memory.memory_type,
-                "confidence": memory.confidence,
-                "similarity": round(similarity, 4),
-                "created_at": memory.created_at,
-            }
-        )
-
-    return results
+    return _search_local_memories(db, user_id, query.strip(), limit, min_similarity)
 
 
 # ---------------------------------------------------------
@@ -385,14 +512,22 @@ def rerank_memories(
     if not unique_memories:
         return []
 
-    model = get_reranker_model()
-
-    pairs = [
-        [query, memory["memory_text"].strip()]
-        for memory in unique_memories
-    ]
-
-    scores = model.predict(pairs)
+    scores = [float(item.get("similarity", 0.0)) for item in unique_memories]
+    mode = inference_mode()
+    model = get_reranker_model() if mode == 'local' else None
+    if mode == 'cloudflare' and os.getenv('CLOUDFLARE_QUALITY_VALIDATED', 'false').lower() == 'true':
+        scopes = {item.get('_ai_scope') for item in unique_memories}
+        if len(scopes) == 1 and None not in scopes:
+            try:
+                scores = get_cloud_inference().rerank(query, [item['memory_text'] for item in unique_memories], scope=scopes.pop())
+            except (AIProviderUnavailable, AIProviderConsentRequired):
+                pass  # Stable similarity order, no local heavyweight fallback.
+    elif model is not None:
+        pairs = [
+            [query, memory["memory_text"].strip()]
+            for memory in unique_memories
+        ]
+        scores = model.predict(pairs)
 
     reranked = []
 

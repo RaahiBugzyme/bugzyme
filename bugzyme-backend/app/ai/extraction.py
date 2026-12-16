@@ -4,11 +4,13 @@ import os
 
 from dotenv import load_dotenv
 from groq import Groq
-from app.ai.provider_controls import AIProviderUnavailable, provider_completion
+from app.ai.provider_controls import AIProviderUnavailable, assert_ai_enabled, provider_completion
 
 load_dotenv()
 
-MODEL_NAME = "openai/gpt-oss-120b"
+MODEL_NAME = os.getenv('GROQ_MODEL', 'openai/gpt-oss-120b')
+if MODEL_NAME not in {'openai/gpt-oss-20b', 'openai/gpt-oss-120b'}:
+    raise RuntimeError('GROQ_MODEL must use an approved GPT-OSS model')
 try:
     GROQ_REQUEST_TIMEOUT_SECONDS = max(1.0, min(60.0, float(os.getenv("GROQ_REQUEST_TIMEOUT_SECONDS", "20"))))
 except ValueError:
@@ -149,11 +151,14 @@ ALLOWED_TYPES = {
 
 def get_groq_client() -> Groq:
     """Create and return a Groq API client."""
-
+    assert_ai_enabled()
     api_key = os.getenv("GROQ_API_KEY")
 
     if not api_key:
         raise AIProviderUnavailable("AI provider is not configured")
+
+    if os.getenv('AI_REQUIRE_FREE_PROVIDERS', 'false').lower() == 'true' and os.getenv('GROQ_FREE_PLAN_CONFIRMED', 'false').lower() != 'true':
+        raise AIProviderUnavailable('A verified Groq free account is required')
 
     return Groq(api_key=api_key, timeout=GROQ_REQUEST_TIMEOUT_SECONDS, max_retries=0)
 
