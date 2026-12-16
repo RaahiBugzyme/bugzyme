@@ -1,3 +1,4 @@
+import re
 from datetime import date, datetime
 from typing import Any, Literal, Optional
 
@@ -28,11 +29,18 @@ def _none_to_false(v):
     return bool(v)
 
 
+def validate_password_strength(value: str) -> str:
+    if not all(re.search(pattern, value) for pattern in (r"[A-Z]", r"[a-z]", r"[0-9]", r"[^A-Za-z0-9\s]")):
+        raise ValueError("Password must include uppercase and lowercase letters, a number, and a special symbol.")
+    return value
+
+
 # ---------- users ----------
 class UserCreate(BaseModel):
     username: str = Field(min_length=3, max_length=30, pattern=USERNAME_PATTERN)
     email: str = Field(max_length=254, pattern=EMAIL_PATTERN)
     password: str = Field(min_length=8, max_length=128)
+    _password_strength = field_validator("password")(validate_password_strength)
 
 
 class UserPublic(_FromOrm):
@@ -179,6 +187,7 @@ class PasswordResetVerifyOtpRequest(BaseModel):
     email: str = Field(max_length=254, pattern=EMAIL_PATTERN)
     otp: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
     new_password: str = Field(min_length=8, max_length=128)
+    _password_strength = field_validator("new_password")(validate_password_strength)
 
 
 class PasswordResetSendLinkRequest(BaseModel):
@@ -189,6 +198,7 @@ class PasswordResetConfirmLinkRequest(BaseModel):
     token: str = Field(min_length=16, max_length=128)
     email: str = Field(max_length=254, pattern=EMAIL_PATTERN)
     new_password: str = Field(min_length=8, max_length=128)
+    _password_strength = field_validator("new_password")(validate_password_strength)
 
 
 class AuthMessageResponse(BaseModel):

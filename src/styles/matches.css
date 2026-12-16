@@ -770,3 +770,5 @@
   font-size: 0.76rem;
   font-weight: 700;
 }
+
+.account-login-form .password-requirements { margin: 0; font-size: .8rem; line-height: 1.5; text-align: left; color: var(--txt); }

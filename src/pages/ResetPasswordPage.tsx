@@ -1,3 +1,4 @@
+import { PASSWORD_REQUIREMENTS, isValidPassword } from '../utils/passwordPolicy'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ApiError } from '../api/client'
@@ -51,8 +52,8 @@ export function ResetPasswordPage() {
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setError('')
-    if (newPassword.length < 8) {
-      setError('Password must be at least 8 characters long.')
+    if (!isValidPassword(newPassword)) {
+      setError(PASSWORD_REQUIREMENTS)
       return
     }
     if (newPassword !== confirmPassword) {
@@ -114,6 +115,7 @@ export function ResetPasswordPage() {
                   autoComplete="new-password"
                   minLength={8}
                   maxLength={128}
+                  aria-describedby="password-requirements"
                   value={newPassword}
                   onChange={e => setNewPassword(e.currentTarget.value)}
                   placeholder="At least 8 characters"
@@ -128,6 +130,8 @@ export function ResetPasswordPage() {
                 </button>
               </div>
             </label>
+
+            <p id="password-requirements" className="password-requirements">{PASSWORD_REQUIREMENTS}</p>
 
             <label>
               Confirm New Password

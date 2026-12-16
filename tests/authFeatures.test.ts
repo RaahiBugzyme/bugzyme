@@ -194,3 +194,12 @@ test('deleteMyAccount dispatches DELETE /me with bearer auth', async () => {
     globalThis.fetch = originalFetch
   }
 })
+
+
+test('password policy requires length, both letter cases, a digit and a symbol', async () => {
+  const { isValidPassword } = await import('../src/utils/passwordPolicy.ts')
+  for (const value of ['Aa1!aaaa', 'LongerPass123#']) assert.equal(isValidPassword(value), true)
+  for (const value of ['Aa1!aaa', 'aaaaaaaa1!', 'AAAAAAAA1!', 'Password!', 'Password1', 'Password1 ', 'Aa1!' + 'a'.repeat(125)]) {
+    assert.equal(isValidPassword(value), false)
+  }
+})

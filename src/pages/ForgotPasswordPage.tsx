@@ -1,3 +1,4 @@
+import { PASSWORD_REQUIREMENTS, isValidPassword } from '../utils/passwordPolicy'
 import { useState, useEffect, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ApiError } from '../api/client'
@@ -68,8 +69,8 @@ export function ForgotPasswordPage() {
       setError('Please enter the 6-digit verification code.')
       return
     }
-    if (newPassword.length < 8) {
-      setError('Password must be at least 8 characters long.')
+    if (!isValidPassword(newPassword)) {
+      setError(PASSWORD_REQUIREMENTS)
       return
     }
     if (newPassword !== confirmPassword) {
@@ -208,6 +209,7 @@ export function ForgotPasswordPage() {
                   autoComplete="new-password"
                   minLength={8}
                   maxLength={128}
+                  aria-describedby="password-requirements"
                   value={newPassword}
                   onChange={e => setNewPassword(e.currentTarget.value)}
                   placeholder="At least 8 characters"
@@ -222,6 +224,8 @@ export function ForgotPasswordPage() {
                 </button>
               </div>
             </label>
+
+            <p id="password-requirements" className="password-requirements">{PASSWORD_REQUIREMENTS}</p>
 
             <label>
               Confirm New Password

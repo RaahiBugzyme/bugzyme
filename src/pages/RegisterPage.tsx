@@ -1,3 +1,4 @@
+import { PASSWORD_REQUIREMENTS, isValidPassword } from '../utils/passwordPolicy'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ApiError } from '../api/client'
@@ -122,8 +123,8 @@ export function RegisterPage() {
       setError('Username must be 3–30 characters and use letters, numbers, dots, underscores or hyphens.')
       return
     }
-    if (password.length < 8 || password.length > 128) {
-      setError('Password must be between 8 and 128 characters.')
+    if (!isValidPassword(password)) {
+      setError(PASSWORD_REQUIREMENTS)
       return
     }
     setBusy(true)
@@ -186,7 +187,8 @@ export function RegisterPage() {
             <label>Name<input type="text" autoComplete="name" minLength={2} maxLength={80} value={name} onChange={event => setName(event.currentTarget.value)} required /></label>
             <label>Username<input type="text" autoComplete="username" minLength={3} maxLength={30} pattern="[A-Za-z0-9_.-]+" value={username} onChange={event => setUsername(event.currentTarget.value)} required /></label>
             <label>Email<input type="email" autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.currentTarget.value)} required /></label>
-            <label>Password<input type="password" autoComplete="new-password" minLength={8} maxLength={128} value={password} onChange={event => setPassword(event.currentTarget.value)} required /></label>
+            <label>Password<input type="password" aria-describedby="password-requirements" autoComplete="new-password" minLength={8} maxLength={128} value={password} onChange={event => setPassword(event.currentTarget.value)} required /></label>
+            <p id="password-requirements" className="password-requirements">{PASSWORD_REQUIREMENTS}</p>
             {error && <p className="chat-error" role="alert">{error}</p>}
             <button type="submit" className="matches-primary-button" disabled={busy}>{busy ? 'Creating your account…' : 'Create account'}</button>
           </form>
