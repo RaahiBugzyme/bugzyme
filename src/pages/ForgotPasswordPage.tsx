@@ -276,7 +276,7 @@ export function ForgotPasswordPage() {
               We've sent a secure password reset link to <strong>{email}</strong>.
             </p>
             <p className="chat-muted">
-              Click the link in the email to set a new password. The link is valid for 15 minutes.
+              Click the link in the email to set a new password. The link is valid for 1 hour.
             </p>
 
             {error && <p className="chat-error" role="alert">{error}</p>}

@@ -1,6 +1,6 @@
 import { useState, useEffect, type FormEvent } from 'react'
 import { ApiError } from '../api/client'
-import { sendPhoneOtp, verifyPhoneOtp } from '../api/auth'
+import { sendPhoneOtp, verifyPhoneOtp, getAuthCapabilities } from '../api/auth'
 
 interface PhoneAuthProps {
   isRegistration?: boolean
@@ -17,6 +17,21 @@ export function PhoneAuth({ isRegistration = false, onSuccess, onSwitchToEmail }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [countdown, setCountdown] = useState(0)
+  const [enabled, setEnabled] = useState(false)
+  const [cooldown, setCooldown] = useState(60)
+  useEffect(() => {
+    let active = true
+    void getAuthCapabilities().then(data => {
+      if (active) {
+        const available = isRegistration ? data.sms_registration : data.sms_login
+        setEnabled(available)
+        setCooldown(data.sms_resend_cooldown_seconds)
+        if (!available) setError('Phone sign-in is currently unavailable. Please use email or Google.')
+      }
+    }).catch(() => { if (active) setError('Could not check phone sign-in availability. Please try again later.') })
+    return () => { active = false }
+  }, [isRegistration])
+
 
   useEffect(() => {
     if (countdown <= 0) return
@@ -26,6 +41,7 @@ export function PhoneAuth({ isRegistration = false, onSuccess, onSwitchToEmail }
 
   async function handleSendOtp(event?: FormEvent) {
     if (event) event.preventDefault()
+    if (!enabled || countdown > 0 || busy) return
     setError('')
     const trimmedPhone = phone.trim()
     if (!/^\+[1-9]\d{6,14}$/.test(trimmedPhone)) {
@@ -39,10 +55,11 @@ export function PhoneAuth({ isRegistration = false, onSuccess, onSwitchToEmail }
 
     setBusy(true)
     try {
-      await sendPhoneOtp(trimmedPhone)
+      await sendPhoneOtp(trimmedPhone, isRegistration ? 'register' : 'login')
       setStep('otp')
-      setCountdown(60)
+      setCountdown(cooldown)
     } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 429) setCountdown(cooldown)
       setError(cause instanceof ApiError ? cause.message : 'Could not send verification SMS. Check connection.')
     } finally {
       setBusy(false)
@@ -61,6 +78,7 @@ export function PhoneAuth({ isRegistration = false, onSuccess, onSwitchToEmail }
     setBusy(true)
     try {
       const result = await verifyPhoneOtp({
+        intent: isRegistration ? 'register' : 'login',
         phone_number: phone.trim(),
         otp: trimmedOtp,
         full_name: fullName.trim() || undefined,
@@ -111,12 +129,15 @@ export function PhoneAuth({ isRegistration = false, onSuccess, onSwitchToEmail }
               autoComplete="tel"
               placeholder="+919876543210"
               value={phone}
-              onChange={e => setPhone(e.currentTarget.value)}
+              onChange={e => setPhone(e.currentTarget.value.replace(/[\s()-]/g, ''))}
+              inputMode="tel"
+              aria-describedby="phone-country-help"
               required
             />
           </label>
+          <p id="phone-country-help" className="chat-muted">Include your international country code, for example +91 (India), +44 (UK), or +1 (US/Canada). SMS is limited to authorized test numbers.</p>
           {error && <p className="chat-error" role="alert">{error}</p>}
-          <button type="submit" className="matches-primary-button login-primary-button" disabled={busy}>
+          <button type="submit" className="matches-primary-button login-primary-button" disabled={busy || !enabled || countdown > 0}>
             {busy ? 'Sending SMS code…' : 'Send verification code'}
           </button>
           {onSwitchToEmail && (

@@ -78,23 +78,39 @@ services:
         sync: false
       - key: GEMINI_MODEL
         value: gemini-2.5-flash
-      - key: SMTP_HOST
+      - key: EMAIL_PROVIDER
+        value: brevo
+      - key: EMAIL_ENABLED
+        value: "true"
+      - key: BREVO_API_KEY
         sync: false
-      - key: SMTP_PORT
-        value: "587"
-      - key: SMTP_USER
+      - key: BREVO_FROM_EMAIL
         sync: false
-      - key: SMTP_PASSWORD
+      - key: BREVO_FROM_NAME
+        value: MaiBee
+      - key: EMAIL_DAILY_LIMIT
+        value: "100"
+      - key: SMS_PROVIDER
+        value: twilio_verify
+      - key: SMS_ENABLED
+        value: "false"
+      - key: SMS_REGISTRATION_ENABLED
+        value: "false"
+      - key: SMS_LOGIN_ENABLED
+        value: "false"
+      - key: SMS_TRIAL_CONFIRMED
+        value: "false"
+      - key: SMS_ALLOWED_RECIPIENTS
         sync: false
-      - key: SMTP_FROM_EMAIL
-        sync: false
-      - key: SMTP_FROM_NAME
-        value: Raahi Dating
+      - key: SMS_DAILY_LIMIT
+        value: "10"
+      - key: SMS_RESEND_COOLDOWN_SECONDS
+        value: "60"
       - key: TWILIO_ACCOUNT_SID
         sync: false
       - key: TWILIO_AUTH_TOKEN
         sync: false
-      - key: TWILIO_PHONE_NUMBER
+      - key: TWILIO_VERIFY_SERVICE_SID
         sync: false
       - key: RAAHI_VERIFICATION_REVIEWER_IDS
         sync: false

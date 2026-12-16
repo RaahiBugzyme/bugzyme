@@ -203,3 +203,32 @@ test('password policy requires length, both letter cases, a digit and a symbol',
     assert.equal(isValidPassword(value), false)
   }
 })
+
+
+test('email code and verification API contracts preserve intent and authentication routes', async () => {
+  const auth = await import('../src/api/auth.ts')
+  const original = globalThis.fetch
+  const requests: { path: string; body: any }[] = []
+  globalThis.fetch = async (input, init) => {
+    const req = new Request(input, init)
+    requests.push({ path: new URL(req.url).pathname, body: req.method === 'GET' || !init?.body ? null : await req.json() })
+    return Response.json({ success: true, access_token: 'synthetic', sms_login: false })
+  }
+  try {
+    await auth.sendPhoneOtp('+442079460123', 'register')
+    await auth.verifyPhoneOtp({ phone_number: '+442079460123', otp: '123456', intent: 'register' })
+    await auth.sendEmailLoginOtp('test@example.test')
+    await auth.verifyEmailLoginOtp('test@example.test', '123456')
+    await auth.sendEmailVerification()
+    await auth.verifyEmail('123456')
+    await auth.getAuthCapabilities()
+    assert.equal(requests[0].body.intent, 'register')
+    assert.equal(requests[1].body.intent, 'register')
+    assert.deepEqual(requests.slice(2).map(value => value.path), [
+      '/api/v1/auth/email/login/send-otp', '/api/v1/auth/email/login/verify-otp',
+      '/api/v1/auth/email/send-otp', '/api/v1/auth/email/verify-otp', '/api/v1/auth/capabilities',
+    ])
+    assert.deepEqual(requests[3].body, { email: 'test@example.test', otp: '123456' })
+    assert.deepEqual(requests[5].body, { otp: '123456' })
+  } finally { globalThis.fetch = original }
+})
