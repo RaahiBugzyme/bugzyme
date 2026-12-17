@@ -26,6 +26,19 @@ input, select, textarea { min-width:0; max-width:100%; }
 .profile-page .profile-button { white-space:normal; text-align:center; }
 .profile-page :is(h1,h2,h3,p,dd,dt) { overflow-wrap:anywhere; }
 
+/* The same compact canvas as Login, with a separate screen for each task. */
+.matches-page:not(.matches-auth-page), .profile-page { max-width:490px; margin-inline:auto; }
+.conversations-page .conversations-desktop-layout,
+.conversation-page .conversations-desktop-layout { width:100%; max-width:490px; flex-direction:column; gap:0; }
+.conversations-page .conversations-panel-right,
+.conversation-page .conversations-panel-left { display:none !important; }
+.conversations-page .conversations-panel-left,
+.conversation-page .conversations-panel-right { width:100%; min-width:0; max-width:100%; flex:1 1 auto; }
+.conversations-panel-right .chat-back-btn { display:inline-flex; }
+.compact-screen-nav { display:flex; gap:8px; width:100%; max-width:490px; margin:0 auto 16px; }
+.compact-screen-nav a { flex:1; min-width:0; padding:12px 8px; border:1px solid var(--cbr); border-radius:999px; color:#fff; text-align:center; text-decoration:none; font-weight:700; }
+.compact-screen-nav a.active { background:var(--pink-purple); }
+
 @media (max-width:360px) {
   .integration-header { padding-inline:12px; }
   .integration-main { padding-inline:10px; }

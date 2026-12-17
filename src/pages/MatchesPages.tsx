@@ -455,7 +455,6 @@ export function ConversationsListPanel({ selectedChatId }: { selectedChatId?: nu
   const { user, loading: authLoading } = useAuth()
   const { generation } = useTheme()
   const [chats, setChats] = useState<ChatSummary[]>([])
-  const [matches, setMatches] = useState<MatchItem[]>([])
   const [chatError, setChatError] = useState('')
   const [search, setSearch] = useState('')
 
@@ -472,12 +471,8 @@ export function ConversationsListPanel({ selectedChatId }: { selectedChatId?: nu
     if (!user) return
     setChatError('')
     try {
-      const [chatList, matchList] = await Promise.all([
-        fetchChats(),
-        fetchMatches().catch(() => ({ matches: [] as MatchItem[] })),
-      ])
+      const chatList = await fetchChats()
       setChats(chatList)
-      setMatches(matchList.matches || [])
     }
     catch (reason) { setChatError(apiErrorMessage(reason, 'Your conversations could not be loaded.')) }
   }, [user])
@@ -562,41 +557,6 @@ export function ConversationsListPanel({ selectedChatId }: { selectedChatId?: nu
 
       {/* Scrollable Conversations Content Container */}
       <div className="matches-scroll-content">
-        {/* NEW MATCHES Section */}
-        {matches.length > 0 && (
-          <section className="matches-section" aria-label="New matches">
-            <h2 className="matches-section-heading">✨ NEW MATCHES</h2>
-            <div className="new-matches-scroll">
-              {matches.slice(0, 10).map(match => {
-                const name = match.matched_user.full_name || match.matched_user.username || 'Match'
-                const photo = match.photos?.[0] || match.matched_user.photo_url || match.matched_user.photos?.[0]
-                const isSelected = selectedChatId === match.chat_id
-                return (
-                  <Link
-                    key={match.id}
-                    to={`/conversations/${match.chat_id}`}
-                    className={`new-match-avatar-card${isSelected ? ' selected' : ''}`}
-                    aria-label={`Open conversation with ${name}`}
-                  >
-                    <span className="new-match-pill">NEW</span>
-                    <div className="new-match-ring" style={{ borderColor: 'var(--ep)', boxShadow: '0 0 14px rgba(216, 61, 180, 0.35)' }}>
-                      <MatchAvatarImage
-                        photo={photo}
-                        name={name}
-                        fallbackInitial={initials(name)}
-                        className="new-match-avatar-img"
-                      />
-                      <span className="new-match-corner" aria-hidden="true">💖</span>
-                    </div>
-                    <span className="new-match-name">{name}</span>
-                    <span className="new-match-status">{match.city || 'Active'}</span>
-                  </Link>
-                )
-              })}
-            </div>
-          </section>
-        )}
-
         {/* CONVERSATIONS Section */}
         <section className="matches-section" aria-label="Conversations">
           <h2 className="matches-section-heading">💬 CONVERSATIONS</h2>

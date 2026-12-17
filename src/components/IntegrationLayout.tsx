@@ -291,6 +291,13 @@ export function IntegrationLayout() {
       )}
 
       <main className={`integration-main${isDiscoverPage ? ' integration-main-discover' : ''}`}>
+        {!isIndividualChat && /^\/(matches|conversations|profile)(\/|$)/.test(location.pathname) && (
+          <nav className="compact-screen-nav" aria-label="Your screens">
+            <NavLink to="/matches">Matches</NavLink>
+            <NavLink to="/conversations">Chats</NavLink>
+            <NavLink to="/profile">Profile</NavLink>
+          </nav>
+        )}
         <Outlet />
       </main>
     </div>
