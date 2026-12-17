@@ -115,11 +115,16 @@ export async function fetchMessages(chatId: number, limit = 200, beforeId?: numb
   return apiRequest<ChatMessage[]>(`/messages/${chatId}?limit=${limit}${cursor}`)
 }
 
+function notifyMessageSent<T>(result: T): T {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('raahi:message-sent'))
+  return result
+}
+
 export async function sendTextMessage(chatId: number, content: string, replyToId?: number | null) {
   return apiRequest<ChatMessage>('/messages', {
     method: 'POST',
     body: JSON.stringify({ chat_id: chatId, content, reply_to_id: replyToId ?? null }),
-  })
+  }).then(notifyMessageSent)
 }
 
 export async function deleteMessage(messageId: number) {
@@ -134,13 +139,13 @@ export async function uploadAttachment(chatId: number, file: File, caption: stri
   const form = new FormData()
   form.append('file', file)
   if (caption.trim()) form.append('caption', caption.trim())
-  return uploadForm<ChatMessage>(`/chats/${chatId}/attachments`, form, onProgress)
+  return uploadForm<ChatMessage>(`/chats/${chatId}/attachments`, form, onProgress).then(notifyMessageSent)
 }
 
 export async function uploadVoice(chatId: number, file: File, duration: number, onProgress: (value: number) => void) {
   const form = new FormData()
   form.append('file', file)
-  return uploadForm<{ success: boolean; message: ChatMessage; delivered: boolean }>(`/upload-voice?chat_id=${chatId}&duration=${duration}`, form, onProgress)
+  return uploadForm<{ success: boolean; message: ChatMessage; delivered: boolean }>(`/upload-voice?chat_id=${chatId}&duration=${duration}`, form, onProgress).then(notifyMessageSent)
 }
 
 export async function fetchSuggestions(chatId: number) {

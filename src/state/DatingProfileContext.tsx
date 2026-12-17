@@ -14,12 +14,13 @@ const DatingProfileContext = createContext<DatingProfileContextValue | null>(nul
 
 export function DatingProfileProvider({ children }: { children: ReactNode }) {
   const { user, loading: authLoading } = useAuth()
+  const userId = user?.id
   const [profile, setProfile] = useState<DatingProfile | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   const refreshProfile = useCallback(async () => {
-    if (!user) {
+    if (!userId) {
       setProfile(null)
       setError(null)
       return null
@@ -37,7 +38,7 @@ export function DatingProfileProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false)
     }
-  }, [user])
+  }, [userId])
 
   useEffect(() => {
     if (authLoading) return

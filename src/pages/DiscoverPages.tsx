@@ -346,7 +346,7 @@ export function DiscoverPage() {
     const actionName = action === 'superlike' ? 'Super Liked ⭐' : action === 'like' ? 'Liked 💖' : 'Passed 👋'
     showToast(`${actionName} ${candidateToAct.name}`)
 
-    if (action === 'superlike' || result.isMatch) {
+    if (result.isMatch) {
       let resolvedChatId = result.chatId || candidateToAct.chatId
       if (!resolvedChatId) {
         try {

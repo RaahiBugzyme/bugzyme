@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../state/AuthContext'
+import { ChatNotifications } from './ChatNotifications'
 import './integration-foundation.css'
 
 function ThemeParticles() {
@@ -99,6 +100,7 @@ export function IntegrationLayout() {
   return (
     <div className={`integration-root${isIndividualChat ? ' conversation-layout-mode' : ''}`}>
       <ThemeParticles />
+      <ChatNotifications />
 
       <header className="integration-header">
         {/* Minimal Header: Raahi Logo on Left */}

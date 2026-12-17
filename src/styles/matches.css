@@ -334,6 +334,15 @@
 .conversation-composer-field:focus-within { border-color:var(--ep); box-shadow:0 0 16px color-mix(in srgb,var(--glow) 40%,transparent); background:rgba(255,255,255,.08); }
 .conversation-composer-field input, .conversation-composer-field textarea { width:100%; border:0; outline:0; background:transparent; color:#fff; font:inherit; font-size:.88rem; }
 .conversation-composer-field textarea { resize:none; min-height:22px; max-height:80px; padding:8px 0; line-height:1.4; scrollbar-width:none; }
+.conversation-composer-field textarea:focus,
+.conversation-composer-field textarea:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+.reply-indicator { display:block; max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; border-left:2px solid var(--ep); padding:4px 8px; margin-bottom:6px; }
+.chat-reply-banner span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .conversation-composer-field input::placeholder, .conversation-composer-field textarea::placeholder { color:rgba(255,255,255,.42); }
 .chat-ai-sparkle-btn { background:var(--pink-purple); border:1px solid rgba(255,255,255,.3); color:#fff; box-shadow:0 0 14px var(--glow); }
 .chat-ai-sparkle-btn:hover:not(:disabled) { box-shadow:0 0 20px var(--glow); transform:scale(1.1); }
@@ -772,3 +781,21 @@
 }
 
 .account-login-form .password-requirements { margin: 0; font-size: .8rem; line-height: 1.5; text-align: left; color: var(--txt); }
+
+/* Keep the index inside its panel, even with long names and previews. */
+.conversation-card-row { width:100%; min-width:0; box-sizing:border-box; }
+.conv-row-head { min-width:0; }
+.conv-row-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.conv-row-end { max-width:72px; font-size:.66rem; white-space:nowrap; }
+.conversation-card-row > .matches-avatar,
+.conv-row-avatar-ring { flex-shrink:0; }
+
+/* Phones and tablets show one pane at a time; Back opens the chat index. */
+@media (max-width:1023px) {
+  .conversations-desktop-layout { flex-direction:column; gap:0; width:100%; max-width:100%; }
+  .conversations-desktop-layout > .desktop-only { display:none !important; }
+  .conversations-desktop-layout > .conversations-panel-left,
+  .conversations-desktop-layout > .conversations-panel-right { width:100%; min-width:0; max-width:100%; flex:1 1 auto; }
+  .conversations-panel-right .chat-back-btn { display:inline-flex; }
+  .conversations-panel-left .matches-shell { width:100%; max-width:100%; }
+}

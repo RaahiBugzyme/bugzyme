@@ -628,6 +628,81 @@ class TestVerificationStatus:
 
 
 class TestSwipeAndMatch:
+    @pytest.mark.parametrize("gender,action,can_ping", [
+        ("female", "superlike", True),
+        ("male", "superlike", False),
+        ("female", "like", False),
+        ("female", "pass", False),
+    ])
+    def test_only_female_superlike_opens_chat_without_reciprocal_like(
+        self, client, test_db, gender, action, can_ping
+    ):
+        sender_id, headers = create_dating_user(client, gender=gender)
+        target_id, target_headers = create_dating_user(client, gender="male" if gender == "female" else "female")
+        mark_profile_verified(test_db, sender_id)
+        mark_profile_verified(test_db, target_id)
+        response = client.post("/api/v1/swipe", headers=headers, json={
+            "target_user_id": target_id, "action": action,
+        })
+        assert response.status_code == 200, response.text
+        assert response.json()["is_match"] is can_ping
+        if can_ping:
+            chat_id = response.json()["match"]["chat_id"]
+            sent = client.post("/messages", headers=headers, json={
+                "chat_id": chat_id, "content": "Hi, I super liked your profile!",
+            })
+            assert sent.status_code in (200, 201), sent.text
+            reply = client.post("/messages", headers=target_headers, json={
+                "chat_id": chat_id, "content": "Thanks for saying hello!",
+            })
+            assert reply.status_code in (200, 201), reply.text
+
+    @pytest.mark.parametrize("first_action,second_action,expected", [
+        ("like", "like", True),
+        ("superlike", "like", True),
+        ("like", "superlike", True),
+        ("pass", "like", False),
+        ("like", "pass", False),
+        ("pass", "pass", False),
+    ])
+    def test_mutual_acceptance_creates_one_chat_for_both_users(
+        self, client, test_db, first_action, second_action, expected
+    ):
+        first_id, first_headers = create_dating_user(client)
+        second_id, second_headers = create_dating_user(client, gender="female")
+        mark_profile_verified(test_db, first_id)
+        mark_profile_verified(test_db, second_id)
+        first = client.post("/api/v1/swipe", headers=first_headers, json={
+            "target_user_id": second_id, "action": first_action,
+        })
+        assert first.status_code == 200
+        assert first.json()["is_match"] is False
+        second = client.post("/api/v1/swipe", headers=second_headers, json={
+            "target_user_id": first_id, "action": second_action,
+        })
+        assert second.status_code == 200
+        assert second.json()["is_match"] is expected
+        retry = client.post("/api/v1/swipe", headers=first_headers, json={
+            "target_user_id": second_id, "action": first_action,
+        })
+        assert retry.status_code == 200
+        assert retry.json()["is_match"] is expected
+        pair = sorted([first_id, second_id])
+        assert test_db.query(models.Match).filter_by(
+            user1_id=pair[0], user2_id=pair[1]
+        ).count() == int(expected)
+        assert test_db.query(models.Chat).filter_by(
+            user1_id=pair[0], user2_id=pair[1]
+        ).count() == int(expected)
+        if expected:
+            chat_id = second.json()["match"]["chat_id"]
+            assert retry.json()["match"]["chat_id"] == chat_id
+            for headers in (first_headers, second_headers):
+                sent = client.post("/messages", headers=headers, json={
+                    "chat_id": chat_id, "content": "Hello from your match",
+                })
+                assert sent.status_code in (200, 201), sent.text
+
     """Tests for swipe and match functionality."""
 
     def test_swipe_requires_verification(self, client, auth_headers, test_db):

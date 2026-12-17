@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { AccountAccess } from '../components/AccountAccess'
+import { ReplyPreview } from '../components/ReplyPreview'
 import { Card } from '../components/Card'
 import { LoadingState } from '../components/LoadingState'
 import { PageContainer } from '../components/PageContainer'
 import { ApiError, fetchProtectedBlob, getAuthToken, resolveMediaUrl } from '../api/client'
-import { mergeChatMessage, reduceChatMessages } from '../api/chatState'
+import { mergeChatMessage, reduceChatMessages, messagePreview } from '../api/chatState'
 import { BlockConfirmationModal, ReportUserModal, SafetyMenuDropdown } from '../components/SafetyModals'
 import {
   chatSocketUrl, deleteConversation, deleteMessage, fetchChats, fetchCoach, fetchInsights,
@@ -265,7 +266,7 @@ export function MatchesPage() {
               </p>
             </div>
           </div>
-          <button type="button" className="matches-bell-btn" aria-label="Notifications">
+          <button type="button" className="matches-bell-btn" aria-label="Notifications" onClick={() => window.dispatchEvent(new Event('raahi:open-notifications'))}>
             <span className="matches-bell-icon" aria-hidden="true">🔔</span>
           </button>
         </header>
@@ -458,6 +459,15 @@ export function ConversationsListPanel({ selectedChatId }: { selectedChatId?: nu
   const [chatError, setChatError] = useState('')
   const [search, setSearch] = useState('')
 
+  useEffect(() => {
+    const handleChatsUpdated = (event: Event) => {
+      const updated = (event as CustomEvent<ChatSummary[]>).detail
+      if (Array.isArray(updated)) setChats(updated)
+    }
+    window.addEventListener('raahi:chats-updated', handleChatsUpdated)
+    return () => window.removeEventListener('raahi:chats-updated', handleChatsUpdated)
+  }, [])
+
   const load = useCallback(async () => {
     if (!user) return
     setChatError('')
@@ -471,6 +481,16 @@ export function ConversationsListPanel({ selectedChatId }: { selectedChatId?: nu
     }
     catch (reason) { setChatError(apiErrorMessage(reason, 'Your conversations could not be loaded.')) }
   }, [user])
+
+  useEffect(() => {
+    const refresh = () => { void load() }
+    window.addEventListener('raahi:message-sent', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.removeEventListener('raahi:message-sent', refresh)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [load])
 
   useEffect(() => {
     if (user) void load()
@@ -496,7 +516,7 @@ export function ConversationsListPanel({ selectedChatId }: { selectedChatId?: nu
       const name = `${c.user?.full_name || ''} ${c.user?.username || ''}`.toLowerCase()
       const lastMsg = (c.last_message?.content || '').toLowerCase()
       return name.includes(q) || lastMsg.includes(q)
-    })
+    }).sort((a, b) => (b.last_message?.id ?? 0) - (a.last_message?.id ?? 0))
   }, [chats, search])
 
   if (authLoading) return <LoadingState label="Checking your Raahi session…" />
@@ -520,7 +540,7 @@ export function ConversationsListPanel({ selectedChatId }: { selectedChatId?: nu
             </p>
           </div>
         </div>
-        <button type="button" className="matches-bell-btn" aria-label="Notifications">
+        <button type="button" className="matches-bell-btn" aria-label="Notifications" onClick={() => window.dispatchEvent(new Event('raahi:open-notifications'))}>
           <span className="matches-bell-icon" aria-hidden="true">🔔</span>
         </button>
       </header>
@@ -965,9 +985,18 @@ export function ConversationPage() {
 
   useEffect(() => () => {
     if (recordIntervalRef.current) window.clearInterval(recordIntervalRef.current)
-    mediaRecorderRef.current?.stop()
+    const recorder = mediaRecorderRef.current
+    if (recorder) {
+      // Leaving a chat cancels recording; stopping an already-sent recording
+      // throws InvalidStateError in browsers and can blank the application.
+      recorder.onstop = null
+      recorder.ondataavailable = null
+      if (recorder.state !== 'inactive') recorder.stop()
+      mediaRecorderRef.current = null
+    }
     mediaStreamRef.current?.getTracks().forEach(track => track.stop())
-  }, [])
+    mediaStreamRef.current = null
+  }, [chatId])
 
   function handleTyping(value: string) {
     setDraft(value)
@@ -1323,7 +1352,7 @@ export function ConversationPage() {
               )}
               <div className="message-bubble">
                 {message.is_deleted ? <p className="deleted-message">Message deleted</p> : <>
-                  {message.reply_to_id && <span className="reply-indicator">↳ Reply to message #{message.reply_to_id}</span>}
+                  {message.reply_to_id && <ReplyPreview chatId={chatId} messageId={message.reply_to_id} messages={messages} />}
                   {message.message_type === 'image' || message.message_type === 'file' ? <><ProtectedAttachment message={message} />{message.content && <p>{message.content}</p>}</> : message.message_type === 'voice' ? <ProtectedVoice message={message} /> : <p>{message.content}</p>}
                 </>}
                 <div className="message-meta">
@@ -1407,7 +1436,7 @@ export function ConversationPage() {
         )}
 
         {uploadProgress !== null && <div className="chat-upload-progress" role="status"><span>Uploading… {uploadProgress}%</span><progress max="100" value={uploadProgress} /></div>}
-        {replyTo && <div className="chat-reply-banner"><span>Replying to message #{replyTo.id}</span><button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply">×</button></div>}
+        {replyTo && <div className="chat-reply-banner"><span>Replying to: {messagePreview(replyTo)}</span><button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply">×</button></div>}
 
         {/* Exact 5-Control Message Composer */}
         {!accessEnded ? (

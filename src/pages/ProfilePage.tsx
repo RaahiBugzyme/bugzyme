@@ -283,9 +283,10 @@ export function ProfilePage() {
             })
             newPhotos.push(uploaded.photo_url)
             newPhotoIds.push(uploaded.id)
-          } catch {
-            const dataUrl = await fileToDataUrl(file)
-            newPhotos.push(dataUrl)
+          } catch (cause) {
+            // Keep completed uploads visible, but never claim a local preview was saved.
+            await refreshProfile()
+            throw cause
           }
         }
         setUploadProgress(100)
@@ -297,8 +298,8 @@ export function ProfilePage() {
         showToast('Photo uploaded successfully! 📸')
         void refreshProfile().catch(() => undefined)
         return
-      } catch {
-        setErrors(previous => ({ ...previous, photos: 'Could not upload photo. Try another file.' }))
+      } catch (cause) {
+        setErrors(previous => ({ ...previous, photos: cause instanceof Error ? cause.message : 'Could not upload photo. Try another file.' }))
         return
       } finally {
         setTimeout(() => setUploadProgress(null), 1000)

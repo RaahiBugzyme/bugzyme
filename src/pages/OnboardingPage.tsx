@@ -6,7 +6,7 @@ import { useAuth } from '../state/AuthContext'
 import { useDatingProfile } from '../state/DatingProfileContext'
 import { useTheme } from '../state/ThemeContext'
 import { generationThemes, type GenerationId } from '../data/generations'
-import { validateDateOfBirth, mapApiValidationErrors, getMaxSelectableDob } from '../utils/dobValidation'
+import { validateDateOfBirth, mapApiValidationErrors, getMaxSelectableDob, MIN_SELECTABLE_DOB } from '../utils/dobValidation'
 import { requestCurrentLocation } from '../utils/geolocation'
 import '../styles/onboarding-flow.css'
 import '../styles/match-era.css'
@@ -220,6 +220,7 @@ export default function OnboardingPage() {
             <input
               required
               type="date"
+              min={MIN_SELECTABLE_DOB}
               max={getMaxSelectableDob()}
               value={dob}
               onClick={e => {

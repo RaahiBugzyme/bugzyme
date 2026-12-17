@@ -8,6 +8,12 @@ import {
 } from '../src/utils/dobValidation.ts'
 import { ApiError } from '../src/api/client.ts'
 
+test('DOB starts at January 1, 1970', () => {
+  const reference = new Date(2026, 11, 17)
+  assert.equal(validateDateOfBirth('1970-01-01', reference).valid, true)
+  assert.equal(validateDateOfBirth('1969-12-31', reference).error, 'Date of birth must be on or after January 1, 1970.')
+})
+
 test('DOB validation rejects invalid, empty, or unparseable dates with friendly message', () => {
   const invalidInputs = [
     '',

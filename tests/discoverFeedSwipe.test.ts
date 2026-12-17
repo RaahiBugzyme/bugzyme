@@ -476,8 +476,9 @@ test('Test 18 – Super Like popup trigger: handleAction triggers popup on super
   const pagePath = path.resolve(import.meta.dirname, '../src/pages/DiscoverPages.tsx')
   const pageCode = fs.readFileSync(pagePath, 'utf8')
 
-  // Verify trigger logic checks for superlike or match
-  assert.ok(pageCode.includes("action === 'superlike' || result.isMatch"))
+  // A Super Like alone must never promise a connection or chat.
+  assert.ok(pageCode.includes('if (result.isMatch) {'))
+  assert.ok(!pageCode.includes("action === 'superlike' || result.isMatch"))
   assert.ok(pageCode.includes("isSuperLike: action === 'superlike'"))
 })
 
@@ -506,4 +507,3 @@ test('Test 19 – DiscoverContext recordAction returns match and chatId for swip
     globalThis.fetch = original
   }
 })
-

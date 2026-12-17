@@ -3,6 +3,8 @@ export interface DobValidationResult {
   error: string | null
 }
 
+export const MIN_SELECTABLE_DOB = '1970-01-01'
+
 export interface ApiValidationMapping {
   fieldErrors: Record<string, string>
   generalMessage: string
@@ -74,6 +76,9 @@ export function validateDateOfBirth(
   }
 
   const refYear = referenceDate.getFullYear()
+  if (trimmed < MIN_SELECTABLE_DOB) {
+    return { valid: false, error: 'Date of birth must be on or after January 1, 1970.' }
+  }
   const refMonth = referenceDate.getMonth() + 1
   const refDay = referenceDate.getDate()
 
@@ -122,6 +127,9 @@ export function mapApiValidationErrors(payload: unknown): ApiValidationMapping {
     } else if (lower.includes('future')) {
       fieldErrors.date_of_birth = 'Date of birth cannot be in the future.'
       generalMessage = fieldErrors.date_of_birth
+    } else if (lower.includes('1970')) {
+      fieldErrors.date_of_birth = 'Date of birth must be on or after January 1, 1970.'
+      generalMessage = fieldErrors.date_of_birth
     } else if (lower.includes('date_of_birth') || lower.includes('iso date')) {
       fieldErrors.date_of_birth = 'Please enter a valid date of birth.'
       generalMessage = fieldErrors.date_of_birth
@@ -154,6 +162,8 @@ export function mapApiValidationErrors(payload: unknown): ApiValidationMapping {
           mapped = 'You must be at least 18 years old to use Raahi.'
         } else if (lower.includes('future')) {
           mapped = 'Date of birth cannot be in the future.'
+        } else if (lower.includes('1970')) {
+          mapped = 'Date of birth must be on or after January 1, 1970.'
         }
         fieldErrors.date_of_birth = mapped
         messages.push(mapped)

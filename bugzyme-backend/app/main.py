@@ -5552,17 +5552,20 @@ def create_swipe(
     if _has_block_between(db, current_user.id, swipe.target_user_id):
         raise HTTPException(404, "Target user profile not found")
 
+    # Serialize both directions using rows that already exist. Locking a Match
+    # cannot protect a pair before its first match has been created.
+    u1, u2 = _user_pair_ids(current_user.id, swipe.target_user_id)
+    db.query(models.User).filter(
+        models.User.id.in_([u1, u2])
+    ).order_by(models.User.id).with_for_update().all()
+
     # Check if already swiped on this user
     existing_swipe = db.query(models.Swipe).filter(
         models.Swipe.user_id == current_user.id,
         models.Swipe.target_user_id == swipe.target_user_id
     ).first()
-    if existing_swipe:
-        # Return existing swipe (idempotent)
-        return existing_swipe
-
-    # Record the swipe
-    db_swipe = models.Swipe(
+    # Preserve the original action on retries while returning current match data.
+    db_swipe = existing_swipe or models.Swipe(
         user_id=current_user.id,
         target_user_id=swipe.target_user_id,
         action=swipe.action
@@ -5573,13 +5576,18 @@ def create_swipe(
     reverse_swipe = db.query(models.Swipe).filter(
         models.Swipe.user_id == swipe.target_user_id,
         models.Swipe.target_user_id == current_user.id,
-        models.Swipe.action != "pass"  # Like or superlike
     ).first()
 
     match = None
     chat = None
 
-    if reverse_swipe and swipe.action != "pass":
+    mutual_like = bool(reverse_swipe and reverse_swipe.action != "pass"
+                       and db_swipe.action != "pass")
+    # A woman's Super Like may open a conversation immediately. An explicit
+    # decline in the other direction still takes precedence.
+    female_superlike = (profile.gender == "female" and db_swipe.action == "superlike"
+                        and (not reverse_swipe or reverse_swipe.action != "pass"))
+    if mutual_like or female_superlike:
         # Mutual match! Create chat and match record.
         # Lock the canonical pair rows so concurrent swipes from both users
         # cannot create duplicate Match/Chat rows. The unique constraint on
@@ -5595,7 +5603,10 @@ def create_swipe(
             models.Match.user2_id == u2,
             models.Match.is_active == True,  # noqa: E712
         ).first()
-        if not existing_match:
+        if existing_match:
+            match = existing_match
+            chat = db.get(models.Chat, existing_match.chat_id)
+        elif not existing_swipe:
             new_chat = models.Chat(
                 user1_id=u1,
                 user2_id=u2
@@ -5649,7 +5660,7 @@ def create_swipe(
         "id": db_swipe.id,
         "user_id": current_user.id,
         "target_user_id": swipe.target_user_id,
-        "action": swipe.action,
+        "action": db_swipe.action,
         "created_at": db_swipe.created_at
     }
 

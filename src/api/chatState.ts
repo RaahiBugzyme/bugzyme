@@ -1,5 +1,12 @@
 import type { ChatMessage, IncomingMessageEvent, Reaction } from './chat.ts'
 
+export function messagePreview(message: ChatMessage | null | undefined): string {
+  if (!message) return 'Original message unavailable'
+  if (message.is_deleted) return 'Message deleted'
+  return message.content?.trim() || (message.message_type === 'voice' ? 'Voice message'
+    : message.message_type === 'image' ? 'Photo' : message.attachment_name || 'Attachment')
+}
+
 export type ChatEvent = {
   type: string
   chat_id?: number
@@ -22,7 +29,16 @@ export type ChatEvent = {
   reactions?: Reaction[]
 }
 
-export function mergeChatMessage(messages: ChatMessage[], next: ChatMessage) {
+export function mergeChatMessage(messages: ChatMessage[], incoming: Partial<ChatMessage> & Pick<ChatMessage, 'id' | 'chat_id' | 'sender_id'>) {
+  // Upload responses from older backends omit fields supplied by history APIs.
+  const next: ChatMessage = {
+    read_at: null, is_delivered: false, is_read: false, is_deleted: false,
+    reply_to_id: null, message_type: 'text', content: null, created_at: null,
+    audio_url: null, audio_duration: null, audio_mime_type: null,
+    attachment_name: null, attachment_mime_type: null, attachment_size_bytes: null,
+    ...incoming,
+    reactions: incoming.reactions ?? [], reaction_revision: incoming.reaction_revision ?? 0,
+  }
   const index = messages.findIndex(message => message.id === next.id)
   if (index < 0) return [...messages, next].sort((a, b) => a.id - b.id)
   const copy = [...messages]

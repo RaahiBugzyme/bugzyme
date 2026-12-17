@@ -305,6 +305,8 @@ def validate_minimum_age(value: str) -> str:
     except ValueError:
         raise ValueError("date_of_birth must be a valid ISO date (YYYY-MM-DD)")
 
+    if dob.date() < date(1970, 1, 1):
+        raise ValueError("Date of birth must be on or after January 1, 1970.")
     today = date.today()
     age = today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
     if age < AGE_MINIMUM:

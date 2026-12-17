@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { reduceChatMessages } from '../src/api/chatState.ts'
+import { reduceChatMessages, messagePreview, mergeChatMessage } from '../src/api/chatState.ts'
 import type { ChatMessage } from '../src/api/chat.ts'
 
 const baseMessage: ChatMessage = {
@@ -9,6 +9,28 @@ const baseMessage: ChatMessage = {
   audio_url: null, audio_duration: null, audio_mime_type: null, attachment_name: null,
   attachment_mime_type: null, attachment_size_bytes: null, reactions: [], reaction_revision: 0,
 }
+
+test('voice upload responses missing history-only fields render without crashing', () => {
+  const response = { id: 25, chat_id: 9, sender_id: 3, message_type: 'voice', audio_url: '/attachments/25/content', audio_duration: 8 } as ChatMessage
+  const messages = mergeChatMessage([baseMessage], response)
+  assert.equal(messages[1].audio_duration, 8)
+  assert.deepEqual(messages[1].reactions, [])
+  assert.equal(messages[1].reaction_revision, 0)
+  assert.equal(messages[1].is_deleted, false)
+  assert.equal(messagePreview(messages[1]), 'Voice message')
+  const echoed = reduceChatMessages(messages, { type: 'voice_message', message_id: 25, chat_id: 9, sender_id: 3, audio_url: '/attachments/25/content', audio_duration: 8 })
+  assert.equal(echoed.length, 2)
+  assert.deepEqual(echoed[1].reactions, [])
+})
+
+test('reply and notification previews show text or attachment labels without exposing deleted content', () => {
+  assert.equal(messagePreview(baseMessage), 'hello')
+  assert.equal(messagePreview({ ...baseMessage, is_deleted: true }), 'Message deleted')
+  assert.equal(messagePreview({ ...baseMessage, content: null, message_type: 'voice' }), 'Voice message')
+  assert.equal(messagePreview({ ...baseMessage, content: null, message_type: 'image' }), 'Photo')
+  assert.equal(messagePreview({ ...baseMessage, content: null, message_type: 'file', attachment_name: 'menu.pdf' }), 'menu.pdf')
+  assert.equal(messagePreview(null), 'Original message unavailable')
+})
 
 test('incoming WebSocket messages are ordered and duplicate IDs are merged', () => {
   const event = { type: 'message', chat_id: 9, message_id: 21, sender_id: 4, content: 'there', created_at: '2026-01-01T10:01:00Z' }

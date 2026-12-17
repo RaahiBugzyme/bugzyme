@@ -1,0 +1,38 @@
+/* Content reflows vertically instead of requiring a sideways gesture. */
+#root { overflow-wrap:anywhere; }
+:where(main, section, article, aside, form, fieldset, header, footer, nav) { min-width:0; }
+img, video, audio, canvas { max-width:100%; }
+input, select, textarea { min-width:0; max-width:100%; }
+
+.new-matches-scroll,
+.chat-emoji-drawer,
+.modal-photo-gallery,
+.discover-detail-thumb-row {
+  flex-wrap:wrap;
+  overflow-x:clip;
+  overflow-y:visible;
+  max-width:100%;
+}
+.chat-emoji-drawer { max-height:180px; overflow-y:auto; }
+.modal-gallery-img { width:min(160px,100%); }
+.chat-ai-panel, .chat-ai-result { overflow-x:hidden; overflow-wrap:anywhere; }
+
+/* The account profile follows reading order: photo, then its detail sections. */
+.profile-page .profile-view-grid { grid-template-columns:minmax(0,1fr); }
+.profile-view-grid > * { min-width:0; max-width:100%; }
+.profile-page .profile-side-column { display:grid; grid-template-columns:minmax(0,1fr); }
+.profile-page .profile-side-column > * { grid-column:1; }
+.profile-page .profile-cover { height:auto; aspect-ratio:4 / 3; max-height:600px; }
+.profile-page .profile-button { white-space:normal; text-align:center; }
+.profile-page :is(h1,h2,h3,p,dd,dt) { overflow-wrap:anywhere; }
+
+@media (max-width:360px) {
+  .integration-header { padding-inline:12px; }
+  .integration-main { padding-inline:10px; }
+  .conversation-header { flex-wrap:wrap; gap:8px; }
+  .conversation-header-actions { flex-wrap:wrap; }
+  .conversation-composer { flex-wrap:wrap; }
+  .conversation-composer-field { flex:1 1 calc(100% - 50px); }
+  .profile-page .profile-heading-actions { flex-wrap:wrap; }
+  .profile-page .profile-facts { grid-template-columns:minmax(0,1fr); }
+}
