@@ -498,12 +498,12 @@ export function ProfilePage() {
             className="public-preview-banner fiu"
             role="status"
             style={{
-              background: 'rgba(168,85,247,0.15)',
-              border: '1px solid rgba(168,85,247,0.3)',
+              background: 'color-mix(in srgb, var(--ep) 15%, transparent)',
+              border: '1px solid color-mix(in srgb, var(--ep) 30%, transparent)',
               borderRadius: 14,
               padding: '12px 18px',
               marginBottom: 16,
-              color: '#f3e8ff',
+              color: 'var(--theme-text-accent)',
               fontSize: '0.85rem',
               display: 'flex',
               alignItems: 'center',
@@ -667,7 +667,7 @@ export function ProfilePage() {
                           left: 4,
                           fontSize: '.62rem',
                           background: 'rgba(0,0,0,0.7)',
-                          color: '#d8b4fe',
+                          color: 'var(--theme-text-accent)',
                           padding: '2px 6px',
                           borderRadius: 6,
                           fontWeight: 800,
@@ -863,7 +863,7 @@ export function ProfilePage() {
             </div>
             {uploadProgress !== null && (
               <div className="profile-upload-progress" role="status" style={{ margin: '12px 0 6px', width: '100%' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: '#d8b4fe', marginBottom: 4 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--theme-text-accent)', marginBottom: 4 }}>
                   <span>Uploading photo…</span>
                   <span>{uploadProgress}%</span>
                 </div>
@@ -938,9 +938,9 @@ export function ProfilePage() {
                     }}
                     disabled={detectingLocation}
                     style={{
-                      background: 'rgba(168,85,247,0.18)',
-                      border: '1px solid rgba(168,85,247,0.35)',
-                      color: '#f3e8ff',
+                      background: 'color-mix(in srgb, var(--ep) 18%, transparent)',
+                      border: '1px solid color-mix(in srgb, var(--ep) 35%, transparent)',
+                      color: 'var(--theme-text-accent)',
                       fontSize: '0.74rem',
                       padding: '2px 8px',
                       borderRadius: 8,

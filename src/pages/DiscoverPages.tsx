@@ -561,7 +561,7 @@ export function DiscoverPage() {
             <div className="celebration-clash" aria-hidden="true">
               <div
                 className="celebration-avatar-ring"
-                style={{ borderColor: 'var(--ep)', boxShadow: '0 0 24px rgba(216,61,180,0.5)', overflow: 'hidden' }}
+                style={{ borderColor: 'var(--ep)', boxShadow: '0 0 24px color-mix(in srgb, var(--es) 50%, transparent)', overflow: 'hidden' }}
               >
                 <span>{user?.username ? user.username[0]?.toUpperCase() : '😎'}</span>
               </div>
@@ -661,7 +661,7 @@ export function DiscoverPage() {
               )}
 
               {detailsCandidate.relationshipIntentions && (
-                <div className="modal-intentions-chip" style={{ fontSize: '.8rem', color: '#f3e8ff', background: 'rgba(168,85,247,0.18)', border: '1px solid rgba(168,85,247,0.3)', borderRadius: 12, padding: '6px 12px', margin: '8px 0' }}>
+                <div className="modal-intentions-chip" style={{ fontSize: '.8rem', color: 'var(--theme-text-accent)', background: 'color-mix(in srgb, var(--ep) 18%, transparent)', border: '1px solid color-mix(in srgb, var(--ep) 30%, transparent)', borderRadius: 12, padding: '6px 12px', margin: '8px 0' }}>
                   <strong>Looking for:</strong> {detailsCandidate.relationshipIntentions}
                 </div>
               )}
@@ -917,7 +917,7 @@ export function DiscoverProfilePage() {
               </p>
             )}
             {profile.relationship_intentions && (
-              <div className="discover-detail-intentions" style={{ fontSize: '.82rem', color: '#f3e8ff', background: 'rgba(168,85,247,0.18)', border: '1px solid rgba(168,85,247,0.35)', borderRadius: 12, padding: '8px 14px', margin: '10px 0 14px', display: 'inline-block' }}>
+              <div className="discover-detail-intentions" style={{ fontSize: '.82rem', color: 'var(--theme-text-accent)', background: 'color-mix(in srgb, var(--ep) 18%, transparent)', border: '1px solid color-mix(in srgb, var(--ep) 35%, transparent)', borderRadius: 12, padding: '8px 14px', margin: '10px 0 14px', display: 'inline-block' }}>
                 <strong>Looking for:</strong> {profile.relationship_intentions}
               </div>
             )}

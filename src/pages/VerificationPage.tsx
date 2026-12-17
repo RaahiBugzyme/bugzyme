@@ -77,7 +77,7 @@ export default function VerificationPage() {
               type="button"
               className="settings-back-link"
               onClick={() => navigate('/settings')}
-              style={{ background: 'none', border: 'none', color: '#d8b4fe', cursor: 'pointer', padding: 0 }}
+              style={{ background: 'none', border: 'none', color: 'var(--theme-text-accent)', cursor: 'pointer', padding: 0 }}
             >
               ← Back to Settings
             </button>
@@ -185,7 +185,7 @@ export default function VerificationPage() {
         type="button"
         className="settings-back-link"
         onClick={() => navigate('/settings')}
-        style={{ background: 'none', border: 'none', color: '#d8b4fe', cursor: 'pointer', padding: '0 8px 0 0', fontSize: '0.82rem' }}
+        style={{ background: 'none', border: 'none', color: 'var(--theme-text-accent)', cursor: 'pointer', padding: '0 8px 0 0', fontSize: '0.82rem' }}
       >
         ← Back
       </button>

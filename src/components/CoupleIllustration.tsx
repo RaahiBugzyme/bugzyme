@@ -2,7 +2,7 @@ import { memo } from 'react'
 
 const illustration = String.raw`<svg class="couple-svg" viewBox="0 0 340 200" fill="none" xmlns="http://www.w3.org/2000/svg">
       <!-- GLOW under bench -->
-      <ellipse cx="170" cy="188" rx="90" ry="10" fill="rgba(168,85,247,.18)"/>
+      <ellipse cx="170" cy="188" rx="90" ry="10" fill="var(--cbg)"/>
 
       <!-- ─── BENCH ────────────────────────────── -->
       <g class="bench-glow">

@@ -121,9 +121,9 @@
   background: linear-gradient(165deg, color-mix(in srgb, var(--bg-mid) 95%, transparent) 0%, color-mix(in srgb, var(--bg-deep) 98%, transparent) 100%);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
-  border: 1px solid color-mix(in srgb, var(--cbr, rgba(168, 85, 247, 0.35)) 60%, rgba(255, 255, 255, 0.16));
+  border: 1px solid color-mix(in srgb, var(--cbr, color-mix(in srgb, var(--ep) 35%, transparent)) 60%, rgba(255, 255, 255, 0.16));
   border-radius: 20px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), 0 0 35px color-mix(in srgb, var(--glow, rgba(168, 85, 247, 0.35)) 30%, transparent);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), 0 0 35px color-mix(in srgb, var(--glow, color-mix(in srgb, var(--ep) 35%, transparent)) 30%, transparent);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -277,7 +277,7 @@ button.drawer-nav-item {
 
 /* ── Active Navigation Icon Pink/Purple Cosmic Glow ── */
 .drawer-nav-item.active .drawer-nav-icon {
-  filter: drop-shadow(0 0 6px rgba(216, 61, 180, 0.72)) drop-shadow(0 0 10px rgba(139, 92, 246, 0.42));
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--es) 72%, transparent)) drop-shadow(0 0 10px color-mix(in srgb, var(--ep) 42%, transparent));
   transform: scale(1.08);
 }
 
@@ -296,10 +296,10 @@ button.drawer-nav-item {
 /* ── 2. Matches: Heartbeat pulse & warm neon pink glow (340ms) ── */
 @keyframes nav-heartbeat {
   0% { transform: scale(1); }
-  28% { transform: scale(1.22); filter: drop-shadow(0 0 8px rgba(244, 82, 122, 0.8)); }
+  28% { transform: scale(1.22); filter: drop-shadow(0 0 8px color-mix(in srgb, var(--es) 80%, transparent)); }
   52% { transform: scale(1.06); }
-  78% { transform: scale(1.2); filter: drop-shadow(0 0 10px rgba(216, 61, 180, 0.85)); }
-  100% { transform: scale(1.12); filter: drop-shadow(0 0 6px rgba(244, 82, 122, 0.6)); }
+  78% { transform: scale(1.2); filter: drop-shadow(0 0 10px color-mix(in srgb, var(--es) 85%, transparent)); }
+  100% { transform: scale(1.12); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--es) 60%, transparent)); }
 }
 .drawer-nav-item:hover .icon-matches,
 .drawer-nav-item:active .icon-matches,
@@ -323,8 +323,8 @@ button.drawer-nav-item {
 /* ── 4. Profiles: Smooth elevation lift and scale (280ms) ── */
 @keyframes nav-profile-lift {
   0% { transform: translateY(0) scale(1); }
-  55% { transform: translateY(-3px) scale(1.16); filter: drop-shadow(0 2px 8px rgba(139, 92, 246, 0.5)); }
-  100% { transform: translateY(-2px) scale(1.12); filter: drop-shadow(0 2px 6px rgba(139, 92, 246, 0.4)); }
+  55% { transform: translateY(-3px) scale(1.16); filter: drop-shadow(0 2px 8px color-mix(in srgb, var(--ep) 50%, transparent)); }
+  100% { transform: translateY(-2px) scale(1.12); filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--ep) 40%, transparent)); }
 }
 .drawer-nav-item:hover .icon-profiles,
 .drawer-nav-item:active .icon-profiles,
@@ -346,7 +346,7 @@ button.drawer-nav-item {
 /* ── 6. Privacy & Safety: Protective shield pulse & glow (320ms) ── */
 @keyframes nav-shield-protect {
   0% { transform: scale(1); }
-  50% { transform: scale(1.18); filter: drop-shadow(0 0 10px rgba(59, 130, 246, 0.7)) drop-shadow(0 0 6px rgba(139, 92, 246, 0.6)); }
+  50% { transform: scale(1.18); filter: drop-shadow(0 0 10px rgba(59, 130, 246, 0.7)) drop-shadow(0 0 6px color-mix(in srgb, var(--ep) 60%, transparent)); }
   100% { transform: scale(1.12); filter: drop-shadow(0 0 6px rgba(59, 130, 246, 0.5)); }
 }
 .drawer-nav-item:hover .icon-privacy,

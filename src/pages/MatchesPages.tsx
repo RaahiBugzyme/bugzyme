@@ -129,7 +129,7 @@ function MatchCelebrationModal({
         <div className="celebration-clash" aria-hidden="true">
           <div
             className="celebration-avatar-ring"
-            style={{ borderColor: 'var(--ep)', boxShadow: '0 0 24px rgba(216,61,180,0.5)', overflow: 'hidden' }}
+            style={{ borderColor: 'var(--ep)', boxShadow: '0 0 24px color-mix(in srgb, var(--es) 50%, transparent)', overflow: 'hidden' }}
           >
             {userPrimaryPhoto && !userPhotoFailed ? (
               <img
@@ -302,7 +302,7 @@ export function MatchesPage() {
                       title={`Chat with ${name}`}
                     >
                       <span className="new-match-pill">NEW</span>
-                      <div className="new-match-ring" style={{ borderColor: 'var(--ep)', boxShadow: '0 0 14px rgba(216, 61, 180, 0.35)' }}>
+                      <div className="new-match-ring" style={{ borderColor: 'var(--ep)', boxShadow: '0 0 14px color-mix(in srgb, var(--es) 35%, transparent)' }}>
                         <MatchAvatarImage
                           photo={photo}
                           name={name}

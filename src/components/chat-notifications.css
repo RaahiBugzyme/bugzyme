@@ -1,10 +1,10 @@
-.chat-notification-toggle { position:fixed; right:78px; top:16px; z-index:60; min-width:44px; min-height:44px; border-radius:50%; border:1px solid #735291; background:#211431; color:white; cursor:pointer; }
-.chat-notification-toggle span { position:absolute; right:-6px; top:-6px; border-radius:20px; padding:2px 6px; background:#a8258c; color:white; font-size:12px; }
-.chat-notification-inbox,.chat-notification-toast { position:fixed; z-index:100; right:16px; border:1px solid #735291; border-radius:16px; background:#211431; color:white; box-shadow:0 12px 40px #0008; padding:16px; width:min(360px,calc(100vw - 32px)); }
+.chat-notification-toggle { position:fixed; right:78px; top:16px; z-index:60; min-width:44px; min-height:44px; border-radius:50%; border:1px solid var(--cbr); background:var(--bg-mid); color:white; cursor:pointer; }
+.chat-notification-toggle span { position:absolute; right:-6px; top:-6px; border-radius:20px; padding:2px 6px; background:var(--es); color:white; font-size:12px; }
+.chat-notification-inbox,.chat-notification-toast { position:fixed; z-index:100; right:16px; border:1px solid var(--cbr); border-radius:16px; background:var(--bg-mid); color:white; box-shadow:0 12px 40px #0008; padding:16px; width:min(360px,calc(100vw - 32px)); }
 .chat-notification-inbox { top:74px; max-height:70dvh; overflow-y:auto; }
 .chat-notification-inbox header,.chat-notification-toast { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .chat-notification-inbox a { display:flex; flex-direction:column; gap:6px; padding:12px 0; border-bottom:1px solid #ffffff26; color:white; text-decoration:none; overflow-wrap:anywhere; }
-.chat-notification-inbox span { color:#e0d3e9; }
+.chat-notification-inbox span { color:rgba(255,255,255,.8); }
 .chat-notification-inbox button,.chat-notification-toast button { min-width:44px; min-height:44px; border:0; background:transparent; color:white; cursor:pointer; }
 .chat-notification-toast { bottom:24px; }
 .chat-notification-toast a { color:white; overflow-wrap:anywhere; }

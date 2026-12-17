@@ -125,7 +125,7 @@ test('MatchesPages properly integrates logged-in user profile photo and resilien
 
   // 4. Preserves avatar sizes, styling and borders
   assert.ok(matchesPagesTsx.includes("className=\"celebration-avatar-ring\""), 'Must preserve celebration-avatar-ring class')
-  assert.ok(matchesPagesTsx.includes("style={{ borderColor: 'var(--ep)', boxShadow: '0 0 24px rgba(216,61,180,0.5)', overflow: 'hidden' }}"), 'Must preserve celebration ring borders and shadows')
+  assert.ok(matchesPagesTsx.includes("style={{ borderColor: 'var(--ep)', boxShadow: '0 0 24px color-mix(in srgb, var(--es) 50%, transparent)', overflow: 'hidden' }}"), 'Celebration ring borders and shadows must follow the selected theme')
 
   // 5. MatchDetailPage passes photo to Avatar
   assert.ok(matchesPagesTsx.includes('<Avatar name={name} photo={photo} />'), 'MatchDetailPage must pass photo to Avatar')

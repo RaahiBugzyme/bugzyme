@@ -300,9 +300,9 @@ export default function OnboardingPage() {
                 }}
                 disabled={detectingLocation}
                 style={{
-                  background: 'rgba(168,85,247,0.18)',
-                  border: '1px solid rgba(168,85,247,0.35)',
-                  color: '#f3e8ff',
+                  background: 'color-mix(in srgb, var(--ep) 18%, transparent)',
+                  border: '1px solid color-mix(in srgb, var(--ep) 35%, transparent)',
+                  color: 'var(--theme-text-accent)',
                   fontSize: '0.75rem',
                   padding: '3px 8px',
                   borderRadius: 8,
@@ -356,7 +356,7 @@ export default function OnboardingPage() {
               {photoPreviews.map((preview, i) => (
                 <div key={i} style={{ width: 64, height: 64, borderRadius: 10, overflow: 'hidden', border: '1px solid rgba(255,255,255,0.2)', position: 'relative' }}>
                   <img src={preview} alt={`Selected ${i + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  {i === 0 && <span style={{ position: 'absolute', bottom: 2, left: 2, background: 'rgba(0,0,0,0.7)', fontSize: '0.55rem', padding: '1px 4px', borderRadius: 4, color: '#d8b4fe' }}>Primary ⭐</span>}
+                  {i === 0 && <span style={{ position: 'absolute', bottom: 2, left: 2, background: 'rgba(0,0,0,0.7)', fontSize: '0.55rem', padding: '1px 4px', borderRadius: 4, color: 'var(--theme-text-accent)' }}>Primary ⭐</span>}
                 </div>
               ))}
             </div>
