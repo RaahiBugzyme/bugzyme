@@ -8,6 +8,7 @@ import { updateDatingProfile } from '../api/datingProfile'
 import { requestCurrentLocation } from '../utils/geolocation'
 import { generationThemes, type GenerationId } from '../data/generations'
 import { useTheme } from '../state/ThemeContext'
+import { BowIcon } from '../components/MatchFlowers'
 import { deleteMyAccount } from '../api/auth'
 import { ApiError } from '../api/client'
 import { fetchBlockedUsers, unblockUser as unblockUserApi, type BlockedUserItem } from '../api/safety'
@@ -597,7 +598,7 @@ export function SettingsPage() {
         <h3 className="settings-group-title">Appearance</h3>
         <div className="settings-group-card">
           <div className="settings-row">
-            <div className="settings-row-icon" aria-hidden="true">🌙</div>
+            <div className="settings-row-icon" aria-hidden="true"><BowIcon /></div>
             <div className="settings-row-info">
               <span className="settings-row-title">Dark Mode</span>
               <span className="settings-row-desc">
@@ -613,7 +614,7 @@ export function SettingsPage() {
                     const checked = e.target.checked
                     setDarkMode(checked)
                     writeStoredBool('raahi_setting_darkMode', checked)
-                    showToast(checked ? 'Purple night mode active 🌙' : 'Light cosmic mode enabled ☀️')
+                    showToast(checked ? 'Night mode active 🏹' : 'Light cosmic mode enabled ☀️')
                   }}
                 />
                 <span className="settings-switch-slider" />

@@ -8,6 +8,7 @@ import { LoadingState } from '../components/LoadingState'
 import { PageContainer } from '../components/PageContainer'
 import { generationThemes, type GenerationId } from '../data/generations'
 import { useTheme } from '../state/ThemeContext'
+import { BowIcon, celebrateMatch } from '../components/MatchFlowers'
 import { useDiscover, type DiscoverAction } from '../state/DiscoverContext'
 import { useAuth } from '../state/AuthContext'
 import { BlockConfirmationModal, ReportUserModal, SafetyMenuDropdown } from '../components/SafetyModals'
@@ -347,6 +348,7 @@ export function DiscoverPage() {
     showToast(`${actionName} ${candidateToAct.name}`)
 
     if (result.isMatch) {
+      celebrateMatch(result.chatId)
       let resolvedChatId = result.chatId || candidateToAct.chatId
       if (!resolvedChatId) {
         try {
@@ -511,7 +513,7 @@ export function DiscoverPage() {
         /* Empty Feed State */
         <Card className="discover-empty card-enter">
           <div className="discover-empty-icon" aria-hidden="true">
-            <span className="e e-float">🌙</span>
+            <span className="e e-float"><BowIcon /></span>
           </div>
           <p className="integration-eyebrow">YOU’RE ALL CAUGHT UP</p>
           <h2>No more profiles right now.</h2>

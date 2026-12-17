@@ -4,6 +4,7 @@ import { fetchChats, fetchMatches, type ChatSummary, type MatchItem } from '../a
 import { getAuthToken, webSocketUrl } from '../api/client'
 import { useAuth } from '../state/AuthContext'
 import { messagePreview } from '../api/chatState'
+import { celebrateMatch } from './MatchFlowers'
 import './chat-notifications.css'
 
 function enabled() {
@@ -69,6 +70,7 @@ export function ChatNotifications() {
           seenMessages.add(message.id)
         }
         for (const match of nextMatches.matches) {
+          if (initialized && !seenMatches.has(match.id)) celebrateMatch(match.chat_id)
           if (initialized && !seenMatches.has(match.id) && enabled()) {
             setToast({ text: `New match with ${match.matched_user.full_name || match.matched_user.username || 'a Raahi member'}. Start chatting!`, chatId: match.chat_id })
           }

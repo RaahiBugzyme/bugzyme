@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../state/AuthContext'
 import { ChatNotifications } from './ChatNotifications'
+import { MatchFlowers } from './MatchFlowers'
 import './integration-foundation.css'
 
 function ThemeParticles() {
@@ -101,6 +102,7 @@ export function IntegrationLayout() {
     <div className={`integration-root${isIndividualChat ? ' conversation-layout-mode' : ''}`}>
       <ThemeParticles />
       <ChatNotifications />
+      <MatchFlowers />
 
       <header className="integration-header">
         {/* Minimal Header: Raahi Logo on Left */}

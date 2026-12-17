@@ -1,0 +1,15 @@
+.bow-icon { display:inline-block; width:1em; height:1em; vertical-align:middle; color:var(--theme-text-accent); }
+.match-flower-celebration { position:fixed; inset:0; z-index:350; overflow:hidden; pointer-events:none; }
+.match-flower-bow { position:absolute; top:max(24px,env(safe-area-inset-top)); left:calc(50% - 48px); width:96px; height:96px; transform:rotate(90deg); filter:drop-shadow(0 0 14px var(--glow)); animation:flower-bow-release 1s ease-out both; }
+.match-flower-bow .bow-icon { width:100%; height:100%; }
+.match-flower-bow .bow-arrow { display:none; }
+.match-flower-arrow { position:absolute; top:52px; left:calc(50% - 12px); width:24px; height:150px; color:var(--es); opacity:0; animation:flower-arrow-flight 850ms 180ms cubic-bezier(.35,0,.65,1) both; filter:drop-shadow(0 0 8px var(--glow)); }
+.match-flower { position:absolute; top:50%; left:calc(50% - 18px); width:36px; height:36px; opacity:0; animation:flower-bloom 2300ms var(--flower-delay) cubic-bezier(.16,.7,.35,1) both; filter:drop-shadow(0 2px 5px #0005); }
+@keyframes flower-bow-release { 0% { opacity:0; transform:translateY(-50px) rotate(90deg) scale(.8); } 25%,65% { opacity:1; transform:translateY(0) rotate(90deg) scale(1); } 100% { opacity:0; transform:translateY(-12px) rotate(90deg); } }
+@keyframes flower-arrow-flight { 0% { opacity:0; transform:translateY(-140px); } 15% { opacity:1; } 80% { opacity:1; } 100% { opacity:0; transform:translateY(calc(50dvh - 150px)); } }
+@keyframes flower-bloom { 0% { opacity:0; transform:translate(0,0) scale(.1) rotate(0deg); } 12% { opacity:1; } 72% { opacity:1; } 100% { opacity:0; transform:translate(var(--flower-x),var(--flower-y)) scale(1.15) rotate(var(--flower-spin)); } }
+@media (prefers-reduced-motion:reduce) {
+  .match-flower-bow,.match-flower-arrow { display:none; animation:none; }
+  .match-flower { animation:flower-gentle-fade 1800ms ease-out both; transform:translate(calc(var(--flower-x) * .3),calc(var(--flower-y) * .3)); }
+  @keyframes flower-gentle-fade { 0%,100% { opacity:0; } 20%,70% { opacity:1; } }
+}

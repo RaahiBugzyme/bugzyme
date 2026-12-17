@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { AccountAccess } from '../components/AccountAccess'
 import { ReplyPreview } from '../components/ReplyPreview'
+import { BowIcon } from '../components/MatchFlowers'
 import { Card } from '../components/Card'
 import { LoadingState } from '../components/LoadingState'
 import { PageContainer } from '../components/PageContainer'
@@ -345,7 +346,7 @@ export function MatchesPage() {
               </div>
             ) : (
               <Card className="matches-empty-card" style={{ margin: '12px 0' }}>
-                <span className="matches-empty-icon" aria-hidden="true">☾</span>
+                <span className="matches-empty-icon" aria-hidden="true"><BowIcon /></span>
                 <p className="integration-eyebrow">{search.trim() ? 'NO SEARCH RESULTS' : 'A LITTLE QUIET HERE'}</p>
                 <h3 style={{ margin: '6px 0', fontSize: '1.1rem' }}>
                   {search.trim() ? `No matches found for “${search}”` : 'Your next connection will show up here'}
