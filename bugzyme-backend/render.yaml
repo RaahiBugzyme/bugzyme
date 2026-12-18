@@ -3,17 +3,55 @@ services:
   # Deployments are manual. Database migrations are operator-run only; this
   # blueprint intentionally does not execute Alembic against Neon.
   - type: web
-    name: bugzyme-backend
+    name: MaibeeWE
     runtime: python
     branch: main
     rootDir: bugzyme-backend
     plan: free
     autoDeploy: false
-    pythonVersion: "3.13.5"
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    buildCommand: python -m pip install --no-cache-dir -r requirements-cloud.txt && python -m pip check && python scripts/check_cloud_runtime.py
+    startCommand: python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
     healthCheckPath: /health
     envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.5"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: MKL_NUM_THREADS
+        value: "1"
+      - key: TOKENIZERS_PARALLELISM
+        value: "false"
+      # Initial release pauses all providers, including Groq and Gemini.
+      - key: AI_ENABLED
+        value: "false"
+      - key: AI_INFERENCE_MODE
+        value: disabled
+      - key: ENABLE_HEAVY_AI
+        value: "false"
+      - key: AI_REQUIRE_FREE_PROVIDERS
+        value: "true"
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      # Set true only after the operator verifies the account is on Workers Free.
+      - key: CLOUDFLARE_FREE_PLAN_CONFIRMED
+        value: "false"
+      - key: CLOUDFLARE_EMBEDDING_POOLING
+        value: cls
+      - key: CLOUDFLARE_EMBEDDING_REVISION
+        value: bge-small-en-v1.5-deployment-v1
+      - key: CLOUDFLARE_RERANK_REVISION
+        value: bge-reranker-base-deployment-v1
+      # Live synthetic calibration must pass before enabling semantic retrieval.
+      - key: CLOUDFLARE_QUALITY_VALIDATED
+        value: "false"
+      - key: CLOUDFLARE_MIN_SIMILARITY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_FREE_PLAN_CONFIRMED
+        value: "false"
       - key: DATABASE_URL
         sync: false
       - key: SECRET_KEY
@@ -23,40 +61,56 @@ services:
       - key: RAAHI_ENVIRONMENT
         value: production
       - key: ALLOWED_ORIGINS
-        value: https://bugzyme-frontend.onrender.com
+        value: https://maibee-web.onrender.com
       - key: FRONTEND_URL
-        value: https://bugzyme-frontend.onrender.com
+        value: https://maibee-web.onrender.com
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
       - key: GOOGLE_AUTH_REDIRECT_URI
-        value: https://bugzyme-backend.onrender.com/api/v1/auth/google/callback
+        value: https://maibee-web.onrender.com/auth/google/callback
       - key: GOOGLE_REDIRECT_URI
-        value: https://bugzyme-backend.onrender.com/api/v1/auth/google/callback
+        value: https://maibee-web.onrender.com/auth/google/callback
       - key: GROQ_API_KEY
         sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
         value: gemini-2.5-flash
-      - key: SMTP_HOST
+      - key: EMAIL_PROVIDER
+        value: brevo
+      - key: EMAIL_ENABLED
+        value: "true"
+      - key: BREVO_API_KEY
         sync: false
-      - key: SMTP_PORT
-        value: "587"
-      - key: SMTP_USER
+      - key: BREVO_FROM_EMAIL
         sync: false
-      - key: SMTP_PASSWORD
+      - key: BREVO_FROM_NAME
+        value: MaiBee
+      - key: EMAIL_DAILY_LIMIT
+        value: "100"
+      - key: SMS_PROVIDER
+        value: twilio_verify
+      - key: SMS_ENABLED
+        value: "false"
+      - key: SMS_REGISTRATION_ENABLED
+        value: "false"
+      - key: SMS_LOGIN_ENABLED
+        value: "false"
+      - key: SMS_TRIAL_CONFIRMED
+        value: "false"
+      - key: SMS_ALLOWED_RECIPIENTS
         sync: false
-      - key: SMTP_FROM_EMAIL
-        sync: false
-      - key: SMTP_FROM_NAME
-        value: Raahi Dating
+      - key: SMS_DAILY_LIMIT
+        value: "10"
+      - key: SMS_RESEND_COOLDOWN_SECONDS
+        value: "60"
       - key: TWILIO_ACCOUNT_SID
         sync: false
       - key: TWILIO_AUTH_TOKEN
         sync: false
-      - key: TWILIO_PHONE_NUMBER
+      - key: TWILIO_VERIFY_SERVICE_SID
         sync: false
       - key: RAAHI_VERIFICATION_REVIEWER_IDS
         sync: false
@@ -82,13 +136,13 @@ services:
 
   # Existing Purple/Pink React UI. No UI source or theme changes are made.
   - type: static
-    name: bugzyme-frontend
+    name: maibee-web
     runtime: node
     branch: main
-    rootDir: raahi-frontend
+    rootDir: ''
     plan: free
     autoDeploy: false
-    buildCommand: npm install && npm run build
+    buildCommand: npm ci && npm run build
     staticPublishPath: dist
     routes:
       - type: rewrite
@@ -98,6 +152,6 @@ services:
       - key: NODE_VERSION
         value: "22.14.0"
       - key: VITE_API_BASE_URL
-        value: https://bugzyme-backend.onrender.com
+        value: https://maibeewe.onrender.com
       - key: VITE_ENABLE_DEMO_MODE
         value: "false"

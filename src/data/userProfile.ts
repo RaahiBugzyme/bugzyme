@@ -47,7 +47,7 @@ function defaultDemoProfile(): DemoUserProfile {
   const now = new Date().toISOString()
   return {
     id: 'demo-user-1',
-    name: 'Raahi member',
+    name: 'MaiBee member',
     age: 23,
     city: 'Mumbai',
     era: 'genz',

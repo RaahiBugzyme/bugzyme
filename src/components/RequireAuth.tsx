@@ -7,7 +7,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth()
   const location = useLocation()
 
-  if (loading) return <LoadingState label="Checking your Raahi session…" />
+  if (loading) return <LoadingState label="Checking your MaiBee session…" />
 
   if (!user) {
     // Preserve explicitly public information routes

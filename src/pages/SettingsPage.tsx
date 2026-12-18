@@ -32,8 +32,8 @@ export function SettingsPage() {
   const { profile, refreshProfile } = useDatingProfile()
   const navigate = useNavigate()
 
-  const authoritativeName = user?.full_name || user?.username || 'Raahi member'
-  const [displayName, setDisplayName] = useState(() => (user ? authoritativeName : 'Raahi member'))
+  const authoritativeName = user?.full_name || user?.username || 'MaiBee member'
+  const [displayName, setDisplayName] = useState(() => (user ? authoritativeName : 'MaiBee member'))
   const [bio, setBio] = useState(() => user?.bio ?? '')
   const [photoError, setPhotoError] = useState(false)
   const [savingProfile, setSavingProfile] = useState(false)
@@ -51,7 +51,7 @@ export function SettingsPage() {
 
   useEffect(() => {
     if (user) {
-      setDisplayName(user.full_name || user.username || 'Raahi member')
+      setDisplayName(user.full_name || user.username || 'MaiBee member')
       setBio(user.bio ?? '')
       setPersonalAiMemory(user.ai_memory_enabled ?? true)
       setExternalAiProcessing(user.ai_provider_processing_enabled ?? true)
@@ -229,7 +229,7 @@ export function SettingsPage() {
   }
 
   const theme = generationThemes[generation] || generationThemes.genz
-  const currentDisplayName = user?.full_name || user?.username || displayName || 'Raahi member'
+  const currentDisplayName = user?.full_name || user?.username || displayName || 'MaiBee member'
   const userInitial = (currentDisplayName.trim()[0] || 'R').toUpperCase()
 
   const isFaceVerified = Boolean(profile?.is_face_verified)
@@ -351,7 +351,7 @@ export function SettingsPage() {
                   type="button"
                   className="settings-mini-btn-secondary"
                   onClick={() => {
-                    setDisplayName(user?.full_name || user?.username || 'Raahi member')
+                    setDisplayName(user?.full_name || user?.username || 'MaiBee member')
                     setBio(user?.bio ?? '')
                     setExpandedProfile(false)
                   }}

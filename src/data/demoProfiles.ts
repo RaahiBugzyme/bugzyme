@@ -816,7 +816,7 @@ export const TWENTY_DEMO_PROFILES: FictionalDemoProfile[] = [
     vibeTag: null,
     profession: null,
     education: null,
-    bio: "Here to see what Raahi is about.",
+    bio: "Here to see what MaiBee is about.",
     interests: ['world cinema'],
     relationshipIntentions: null,
     preferredAgeRange: null,

@@ -25,16 +25,16 @@ export function HelpSupportPage() {
 
   const faqs = [
     {
-      q: 'How does Raahi’s era matching algorithm work?',
-      a: 'Raahi matches you using generation-aligned sensibilities—Gen Z, Zillennial, and Millennial. Profiles share compatible relationship expectations, situational humor, and communication paces tailored to your era vibe.'
+      q: 'How does MaiBee’s era matching algorithm work?',
+      a: 'MaiBee matches you using generation-aligned sensibilities—Gen Z, Zillennial, and Millennial. Profiles share compatible relationship expectations, situational humor, and communication paces tailored to your era vibe.'
     },
     {
       q: 'How do I change my global app theme or era palette?',
       a: 'Open the hamburger menu ☰, choose Settings, and navigate to the Appearance section. You can switch between Gen Z (Cosmic Purple), Zillennial (Warm Amber / Coral), and Millennial (Cyan / Azure) with a single tap.'
     },
     {
-      q: 'What is the Raahi Verification Badge ✦?',
-      a: 'A verified badge indicates the member has completed biometric or document identity verification. Verified accounts help keep the Raahi community authentic and free from automated spam.'
+      q: 'What is the MaiBee Verification Badge ✦?',
+      a: 'A verified badge indicates the member has completed biometric or document identity verification. Verified accounts help keep the MaiBee community authentic and free from automated spam.'
     },
     {
       q: 'How does the AI Conversation Wingman work?',
@@ -71,7 +71,7 @@ export function HelpSupportPage() {
           <span className="privacy-card-icon" aria-hidden="true">💡</span>
           <div>
             <h2 className="privacy-card-title">Frequently Asked Questions</h2>
-            <p className="privacy-card-desc">Quick answers to common questions about Raahi.</p>
+            <p className="privacy-card-desc">Quick answers to common questions about MaiBee.</p>
           </div>
         </div>
 
@@ -121,7 +121,7 @@ export function HelpSupportPage() {
             rows={4}
             value={feedbackText}
             onChange={e => setFeedbackText(e.target.value)}
-            placeholder="Tell us what happened or how we can make Raahi better for you…"
+            placeholder="Tell us what happened or how we can make MaiBee better for you…"
             className="help-feedback-textarea"
             required
           />
@@ -154,7 +154,7 @@ export function HelpSupportPage() {
           <span className="privacy-card-icon" aria-hidden="true">🟢</span>
           <div>
             <h2 className="privacy-card-title">Platform Status</h2>
-            <p className="privacy-card-desc">Real-time status of Raahi infrastructure and services.</p>
+            <p className="privacy-card-desc">Real-time status of MaiBee infrastructure and services.</p>
           </div>
         </div>
 
@@ -176,7 +176,7 @@ export function HelpSupportPage() {
           </div>
         </div>
         <p className="help-version-note">
-          Raahi Web App build <code>v0.1.0-alpha</code> · Theme: <strong>{theme.name}</strong>
+          MaiBee Web App build <code>v0.1.0-alpha</code> · Theme: <strong>{theme.name}</strong>
         </p>
       </div>
     </section>

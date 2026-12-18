@@ -26,7 +26,7 @@ export function AccountAccess({ onSignedIn }: { onSignedIn?: () => void | Promis
     }
   }
 
-  if (loading) return <p className="chat-muted" role="status">Checking your Raahi session…</p>
+  if (loading) return <p className="chat-muted" role="status">Checking your MaiBee session…</p>
   if (user) return <div className="account-session"><p>Signed in as <strong>{user.full_name || user.username}</strong></p><button type="button" className="matches-outline-button" onClick={logout}>Sign out</button></div>
 
   return <form className="account-login-form" onSubmit={submit}>
@@ -36,7 +36,8 @@ export function AccountAccess({ onSignedIn }: { onSignedIn?: () => void | Promis
       <Link to="/forgot-password" style={{ display: 'inline-block', padding: '4px 0', fontSize: '.84rem', color: 'var(--ep)', textDecoration: 'none', fontWeight: 650 }}>Forgot password?</Link>
     </div>
     {error && <p className="chat-error" role="alert">{error}</p>}
-    <button type="submit" className="matches-primary-button login-primary-button" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
+    <button type="submit" className="matches-primary-button login-primary-button" disabled={busy}>{busy ? 'Connecting to MaiBee…' : 'Log in'}</button>
+    {busy && <p className="chat-muted" role="status">MaiBee may take up to 90 seconds to wake up. Please keep this page open.</p>}
     <p className="chat-muted">Sign in with your account email. You’ll stay signed in on this device.</p>
   </form>
 }

@@ -57,6 +57,8 @@ class User(Base):
         nullable=False
     )
 
+    email_verified_at = Column(DateTime, nullable=True)
+
     hashed_password = Column(
         String,
         nullable=False
@@ -718,7 +720,7 @@ class UserVerification(Base):
 
 
 class AuthVerificationCode(Base):
-    """Secure OTP verification codes and password reset tokens."""
+    """OTP hashes, recovery tokens, provider challenge SIDs and delivery budgets."""
     __tablename__ = "auth_verification_codes"
 
     __table_args__ = (
@@ -728,7 +730,7 @@ class AuthVerificationCode(Base):
     id = Column(Integer, primary_key=True, index=True)
     identifier = Column(String(254), nullable=False, index=True)  # Email or E.164 phone number
     purpose = Column(String(50), nullable=False)  # 'phone_otp', 'password_reset_otp', 'password_reset_link'
-    code_hash = Column(String(128), nullable=False)  # SHA-256 hash of code/token
+    code_hash = Column(String(128), nullable=False)  # SHA-256 for local email challenges; provider SID or budget marker otherwise
     expires_at = Column(DateTime, nullable=False)
     used = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     attempts = Column(Integer, nullable=False, default=0, server_default=text("0"))

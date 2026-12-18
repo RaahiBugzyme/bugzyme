@@ -29,7 +29,7 @@ export function PrivacySafetyPage() {
         <p className="integration-eyebrow">SECURITY & CONTROLS</p>
         <h1 className="privacy-title">Privacy & Safety</h1>
         <p className="privacy-subtitle">
-          Your wellbeing and data sovereignty come first. Manage your visibility, safe-dating protocols, and confidentiality on Raahi.
+          Your wellbeing and data sovereignty come first. Manage your visibility, safe-dating protocols, and confidentiality on MaiBee.
         </p>
       </header>
 
@@ -169,7 +169,7 @@ export function PrivacySafetyPage() {
           <div className="privacy-guide-item">
             <span className="guide-icon">✅</span>
             <strong>Look for Verification</strong>
-            <p>Prioritize interacting with profiles that carry Raahi's verified badge ✦, indicating confirmed identity.</p>
+            <p>Prioritize interacting with profiles that carry MaiBee's verified badge ✦, indicating confirmed identity.</p>
           </div>
         </div>
       </div>

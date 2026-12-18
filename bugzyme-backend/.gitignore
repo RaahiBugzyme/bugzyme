@@ -5,6 +5,7 @@
 *.env.*
 !.env.example
 !.env.test.example
+!.env.cloud.example
 !.env.sample
 
 # Python environments, bytecode and test caches

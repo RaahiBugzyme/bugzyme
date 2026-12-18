@@ -234,9 +234,9 @@ test('Phase 5 – Test 8: Verified badge display is strictly conditional on back
     is_id_verified: false,
   }
   const badgeLabelUnverified = (unverifiedCandidate.is_verified || (unverifiedCandidate.is_face_verified && unverifiedCandidate.is_id_verified))
-    ? '✦ Verified Raahi Member'
-    : '✦ Raahi Member'
-  assert.equal(badgeLabelUnverified, '✦ Raahi Member')
+    ? '✦ Verified MaiBee Member'
+    : '✦ MaiBee Member'
+  assert.equal(badgeLabelUnverified, '✦ MaiBee Member')
 
   const verifiedCandidate = {
     is_verified: true,
@@ -244,9 +244,9 @@ test('Phase 5 – Test 8: Verified badge display is strictly conditional on back
     is_id_verified: true,
   }
   const badgeLabelVerified = (verifiedCandidate.is_verified || (verifiedCandidate.is_face_verified && verifiedCandidate.is_id_verified))
-    ? '✦ Verified Raahi Member'
-    : '✦ Raahi Member'
-  assert.equal(badgeLabelVerified, '✦ Verified Raahi Member')
+    ? '✦ Verified MaiBee Member'
+    : '✦ MaiBee Member'
+  assert.equal(badgeLabelVerified, '✦ Verified MaiBee Member')
 })
 
 test('Phase 5 – Test 9: Settings preferences and toggles persist across sessions in localStorage', () => {
