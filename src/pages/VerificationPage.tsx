@@ -85,7 +85,7 @@ export default function VerificationPage() {
           <div style={{ textAlign: 'center', margin: '20px 0 32px' }}>
             <span style={{ fontSize: '3.5rem', display: 'inline-block', marginBottom: 12 }}>🛡️</span>
             <h1 className="stitle fiu" style={{ color: '#4ade80' }}>Your Account is Verified</h1>
-            <p className="ssub fiu">Both your face photo and identity document have been reviewed and approved by Raahi.</p>
+            <p className="ssub fiu">Both your face photo and identity document have been reviewed and approved by MaiBee.</p>
           </div>
           <div className="verify-steps">
             <section className="vstep fiu done-step">
@@ -95,7 +95,7 @@ export default function VerificationPage() {
               </div>
               <div className="vstep-sub">Verified through private manual review.</div>
               <div className="vstep-body">
-                <div className="status-badge verification-record-status approved" role="status">Approved by Raahi review ✓</div>
+                <div className="status-badge verification-record-status approved" role="status">Approved by MaiBee review ✓</div>
               </div>
             </section>
             <section className="vstep fiu done-step">
@@ -105,7 +105,7 @@ export default function VerificationPage() {
               </div>
               <div className="vstep-sub">Student, Work or Government ID verified.</div>
               <div className="vstep-body">
-                <div className="status-badge verification-record-status approved" role="status">Approved by Raahi review ✓</div>
+                <div className="status-badge verification-record-status approved" role="status">Approved by MaiBee review ✓</div>
               </div>
             </section>
           </div>
@@ -166,7 +166,7 @@ export default function VerificationPage() {
     } finally { setBusy(false) }
   }
   function reviewLabel(approved: boolean, record: VerificationStatus['verifications'][number] | undefined) {
-    if (approved) return { className: 'approved', text: 'Approved by Raahi review' }
+    if (approved) return { className: 'approved', text: 'Approved by MaiBee review' }
     if (record?.status === 'pending') return { className: 'pending', text: 'Pending review · not yet verified' }
     if (record?.status === 'failed') return { className: 'failed', text: 'Review was not approved · submit new evidence' }
     if (record?.status === 'cancelled') return { className: 'pending', text: 'Submission cancelled · choose a new file' }
@@ -194,7 +194,7 @@ export default function VerificationPage() {
     </div>
     <section className="verification-v3-content">
       <h1 className="stitle fiu">Prove you're real,<br />not AI <span className="e e-wiggle">🛡️</span></h1>
-      <p className="ssub fiu">Raahi only allows verified humans. <span className="e e-shake verification-inline-emoji">No catfishing</span>, no bots.</p>
+      <p className="ssub fiu">MaiBee only allows verified humans. <span className="e e-shake verification-inline-emoji">No catfishing</span>, no bots.</p>
       <div className="verify-progress fiu" role="progressbar" aria-label="Approved verification checks" aria-valuemin={0} aria-valuemax={2} aria-valuenow={approvedCount}><div className="verify-progress-fill" style={{ width: `${approvedCount * 50}%` }} /></div>
       {statusError && <div className="verification-api-error" role="alert"><span>{statusError}</span><button type="button" onClick={() => void reloadStatus()}>Retry status</button></div>}
       {status?.verification_available === false && <div className="verification-config-notice" role="status"><strong>Uploads are unavailable right now.</strong><span>The verification service reports that secure evidence storage or authorized reviewer configuration is incomplete. Your files have not been submitted.</span></div>}
@@ -240,8 +240,8 @@ export default function VerificationPage() {
       </div>
       <div className="verification-v3-cta-wrap"><button className="btn-cta" type="button" disabled={!canUpload || busy || (!faceFile && !idFile)} onClick={() => void submitEvidence()}>{busy ? 'Submitting for review…' : "I'm real, let me in"} <span className="btn-arrow">→</span></button><button className="verification-v3-refresh" type="button" disabled={busy || statusLoading} onClick={() => void reloadStatus()}>{statusLoading ? 'Refreshing…' : 'Refresh review status'}</button></div>
       <div className="verification-dev-continuation">
-        <p>Verification stays pending until an authorized reviewer approves it. You can continue exploring Raahi now; verification-required actions will remain unavailable.</p>
-        <button className="verification-dev-continue" type="button" onClick={() => navigate('/discover')}>Continue to Raahi <span aria-hidden="true">→</span></button>
+        <p>Verification stays pending until an authorized reviewer approves it. You can continue exploring MaiBee now; verification-required actions will remain unavailable.</p>
+        <button className="verification-dev-continue" type="button" onClick={() => navigate('/discover')}>Continue to MaiBee <span aria-hidden="true">→</span></button>
       </div>
     </section>
   </main>

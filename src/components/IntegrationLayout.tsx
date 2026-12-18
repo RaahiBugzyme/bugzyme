@@ -101,8 +101,8 @@ export function IntegrationLayout() {
       <ThemeParticles />
 
       <header className="integration-header">
-        {/* Minimal Header: Raahi Logo on Left */}
-        <NavLink className="integration-brand" to="/discover" aria-label="Raahi home">
+        {/* Minimal Header: MaiBee Logo on Left */}
+        <NavLink className="integration-brand" to="/discover" aria-label="MaiBee home">
           raahi<span>✦</span>
         </NavLink>
 
@@ -264,7 +264,7 @@ export function IntegrationLayout() {
             onClick={e => e.stopPropagation()}
           >
             <div className="logout-modal-icon" aria-hidden="true">🚪</div>
-            <h2 id="logout-dialog-title" className="logout-modal-title">Log Out of Raahi?</h2>
+            <h2 id="logout-dialog-title" className="logout-modal-title">Log Out of MaiBee?</h2>
             <p className="logout-modal-desc">
               Are you sure you want to sign out? You will need to sign back in to access your matches and conversations.
             </p>

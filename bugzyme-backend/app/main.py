@@ -1,5 +1,9 @@
 """Bugzyme backend: REST + WebSocket chat (Reply + Delete)."""
 
+from app.core.config import settings
+from app.services import phone_verification
+from app.services.auth_delivery_guard import reserve_delivery
+
 import asyncio
 import contextlib
 import hashlib
@@ -2384,33 +2388,9 @@ def google_auth_callback(payload: schemas.GoogleCallbackRequest, db: Session = D
 # ============================================================
 
 @app.post("/api/v1/auth/phone/send-otp", response_model=schemas.AuthMessageResponse)
-def send_phone_otp(payload: schemas.PhoneSendOtpRequest, db: Session = Depends(get_db)):
-    """Send a 6-digit SMS OTP to a phone number for registration or login."""
-    phone = payload.phone_number.strip()
-    if not sms_service.is_sms_configured():
-        raise HTTPException(
-            status_code=503,
-            detail="SMS verification is temporarily unavailable. Please try again later.",
-        )
-
-    otp_code = f"{secrets.randbelow(900000) + 100000:06d}"
-    code_record = _issue_verification_code(db, phone, "phone_otp", otp_code, ttl_minutes=5)
-
-    try:
-        sms_service.send_sms_otp(phone, otp_code)
-    except Exception as exc:
-        logger.error("Failed to deliver phone verification code: %s", exc)
-        try:
-            db.delete(code_record)
-            db.commit()
-        except Exception:
-            db.rollback()
-            logger.error("Failed to discard undelivered phone verification code")
-        raise HTTPException(
-            status_code=503,
-            detail="Could not send verification code. Please try again later.",
-        ) from exc
-
+def send_phone_otp(payload: schemas.PhoneSendOtpRequest, request: Request, db: Session = Depends(get_db)):
+    phone_verification.start(db, payload.phone_number, payload.intent,
+                             request.client.host if request.client else "unknown")
     return schemas.AuthMessageResponse(message="Verification code sent via SMS", success=True)
 
 
@@ -2418,12 +2398,14 @@ def send_phone_otp(payload: schemas.PhoneSendOtpRequest, db: Session = Depends(g
 def verify_phone_otp(payload: schemas.PhoneVerifyOtpRequest, db: Session = Depends(get_db)):
     """Verify 6-digit SMS OTP and log in or register the user."""
     phone = payload.phone_number.strip()
-    if not _verify_verification_code(db, phone, "phone_otp", payload.otp):
+    if not phone_verification.check(db, phone, payload.otp, payload.intent):
         raise HTTPException(status_code=400, detail="Invalid or expired verification code")
 
     user = db.query(models.User).filter(models.User.phone_number == phone).first()
     is_new = False
     if not user:
+        if payload.intent != "register":
+            raise HTTPException(400, "Please register before signing in with this phone number.")
         is_new = True
         seed = payload.username or payload.full_name or "user"
         username = _generate_unique_username(seed, phone, db)
@@ -2462,7 +2444,7 @@ def verify_phone_otp(payload: schemas.PhoneVerifyOtpRequest, db: Session = Depen
 # ============================================================
 
 @app.post("/api/v1/auth/password-reset/send-otp", response_model=schemas.AuthMessageResponse)
-def send_password_reset_otp(payload: schemas.PasswordResetSendOtpRequest, db: Session = Depends(get_db)):
+def send_password_reset_otp(payload: schemas.PasswordResetSendOtpRequest, db: Session = Depends(get_db), request: Request = None):
     """Send a 6-digit email OTP for password recovery."""
     email = payload.email.strip().lower()
 
@@ -2471,6 +2453,8 @@ def send_password_reset_otp(payload: schemas.PasswordResetSendOtpRequest, db: Se
             status_code=503,
             detail="Email service is temporarily unavailable. Please contact support or try again later.",
         )
+
+    reserve_delivery(db, "email", email, request.client.host if request and request.client else "unknown")
 
     user = db.query(models.User).filter(func.lower(models.User.email) == email).first()
     if user:
@@ -2484,11 +2468,8 @@ def send_password_reset_otp(payload: schemas.PasswordResetSendOtpRequest, db: Se
                 db.commit()
             except Exception:
                 db.rollback()
-            logger.error("Failed to deliver password reset OTP email: %s", exc)
-            raise HTTPException(
-                status_code=503,
-                detail="Could not send verification email. Please check your email configuration or try again.",
-            )
+            # Keep unknown and registered addresses indistinguishable even on delivery failure.
+            logger.warning("Failed to deliver password reset OTP email")
 
     # Always return success message to prevent account enumeration
     return schemas.AuthMessageResponse(
@@ -2513,6 +2494,10 @@ def verify_password_reset_otp(payload: schemas.PasswordResetVerifyOtpRequest, db
 
     try:
         user.hashed_password = password_hash.hash(payload.new_password)
+        db.query(models.AuthVerificationCode).filter(
+            models.AuthVerificationCode.identifier == email,
+            models.AuthVerificationCode.purpose.in_(["password_reset_otp", "password_reset_link", "email_login"]),
+        ).update({"used": True}, synchronize_session=False)
         db.commit()
     except Exception as exc:
         db.rollback()
@@ -2526,7 +2511,7 @@ def verify_password_reset_otp(payload: schemas.PasswordResetVerifyOtpRequest, db
 
 
 @app.post("/api/v1/auth/password-reset/send-link", response_model=schemas.AuthMessageResponse)
-def send_password_reset_link(payload: schemas.PasswordResetSendLinkRequest, db: Session = Depends(get_db)):
+def send_password_reset_link(payload: schemas.PasswordResetSendLinkRequest, db: Session = Depends(get_db), request: Request = None):
     """Send a secure password-reset link to the user's email."""
     email = payload.email.strip().lower()
 
@@ -2535,6 +2520,8 @@ def send_password_reset_link(payload: schemas.PasswordResetSendLinkRequest, db: 
             status_code=503,
             detail="Email service is temporarily unavailable. Please contact support or try again later.",
         )
+
+    reserve_delivery(db, "email", email, request.client.host if request and request.client else "unknown")
 
     user = db.query(models.User).filter(func.lower(models.User.email) == email).first()
     if user:
@@ -2550,11 +2537,8 @@ def send_password_reset_link(payload: schemas.PasswordResetSendLinkRequest, db: 
                 db.commit()
             except Exception:
                 db.rollback()
-            logger.error("Failed to deliver password reset link email: %s", exc)
-            raise HTTPException(
-                status_code=503,
-                detail="Could not send password reset link. Please check your email configuration or try again.",
-            )
+            # Keep unknown and registered addresses indistinguishable even on delivery failure.
+            logger.warning("Failed to deliver password reset link email")
 
     # Always return success message to prevent account enumeration
     return schemas.AuthMessageResponse(
@@ -2579,6 +2563,10 @@ def confirm_password_reset_link(payload: schemas.PasswordResetConfirmLinkRequest
 
     try:
         user.hashed_password = password_hash.hash(payload.new_password)
+        db.query(models.AuthVerificationCode).filter(
+            models.AuthVerificationCode.identifier == email,
+            models.AuthVerificationCode.purpose.in_(["password_reset_otp", "password_reset_link", "email_login"]),
+        ).update({"used": True}, synchronize_session=False)
         db.commit()
     except Exception as exc:
         db.rollback()
@@ -5564,17 +5552,20 @@ def create_swipe(
     if _has_block_between(db, current_user.id, swipe.target_user_id):
         raise HTTPException(404, "Target user profile not found")
 
+    # Serialize both directions using rows that already exist. Locking a Match
+    # cannot protect a pair before its first match has been created.
+    u1, u2 = _user_pair_ids(current_user.id, swipe.target_user_id)
+    db.query(models.User).filter(
+        models.User.id.in_([u1, u2])
+    ).order_by(models.User.id).with_for_update().all()
+
     # Check if already swiped on this user
     existing_swipe = db.query(models.Swipe).filter(
         models.Swipe.user_id == current_user.id,
         models.Swipe.target_user_id == swipe.target_user_id
     ).first()
-    if existing_swipe:
-        # Return existing swipe (idempotent)
-        return existing_swipe
-
-    # Record the swipe
-    db_swipe = models.Swipe(
+    # Preserve the original action on retries while returning current match data.
+    db_swipe = existing_swipe or models.Swipe(
         user_id=current_user.id,
         target_user_id=swipe.target_user_id,
         action=swipe.action
@@ -5585,13 +5576,18 @@ def create_swipe(
     reverse_swipe = db.query(models.Swipe).filter(
         models.Swipe.user_id == swipe.target_user_id,
         models.Swipe.target_user_id == current_user.id,
-        models.Swipe.action != "pass"  # Like or superlike
     ).first()
 
     match = None
     chat = None
 
-    if reverse_swipe and swipe.action != "pass":
+    mutual_like = bool(reverse_swipe and reverse_swipe.action != "pass"
+                       and db_swipe.action != "pass")
+    # A woman's Super Like may open a conversation immediately. An explicit
+    # decline in the other direction still takes precedence.
+    female_superlike = (profile.gender == "female" and db_swipe.action == "superlike"
+                        and (not reverse_swipe or reverse_swipe.action != "pass"))
+    if mutual_like or female_superlike:
         # Mutual match! Create chat and match record.
         # Lock the canonical pair rows so concurrent swipes from both users
         # cannot create duplicate Match/Chat rows. The unique constraint on
@@ -5607,7 +5603,10 @@ def create_swipe(
             models.Match.user2_id == u2,
             models.Match.is_active == True,  # noqa: E712
         ).first()
-        if not existing_match:
+        if existing_match:
+            match = existing_match
+            chat = db.get(models.Chat, existing_match.chat_id)
+        elif not existing_swipe:
             new_chat = models.Chat(
                 user1_id=u1,
                 user2_id=u2
@@ -5661,7 +5660,7 @@ def create_swipe(
         "id": db_swipe.id,
         "user_id": current_user.id,
         "target_user_id": swipe.target_user_id,
-        "action": swipe.action,
+        "action": db_swipe.action,
         "created_at": db_swipe.created_at
     }
 
@@ -6387,3 +6386,72 @@ def search_profiles(
         offset=offset,
         has_more=has_more,
     )
+
+
+@app.get("/api/v1/auth/capabilities")
+def auth_capabilities():
+    return {"sms_login": sms_service.is_flow_enabled("login"),
+            "sms_registration": sms_service.is_flow_enabled("register"),
+            "sms_resend_cooldown_seconds": settings.SMS_RESEND_COOLDOWN_SECONDS,
+            "email": email_service.is_email_configured()}
+
+
+@app.post("/api/v1/auth/email/send-otp", response_model=schemas.AuthMessageResponse)
+def send_email_verification(request: Request, current_user: models.User = Depends(get_current_user),
+                            db: Session = Depends(get_db)):
+    if not email_service.is_email_configured():
+        raise HTTPException(503, "Email verification is temporarily unavailable.")
+    if current_user.email.endswith("@raahi.internal"):
+        raise HTTPException(400, "Add a real email address before verifying email.")
+    reserve_delivery(db, "email", current_user.email, request.client.host if request.client else "unknown")
+    code = f"{secrets.randbelow(900000) + 100000:06d}"
+    record = _issue_verification_code(db, current_user.email, "email_verify", code)
+    try:
+        email_service.send_email_verification_otp(current_user.email, code)
+    except RuntimeError:
+        record.used = True
+        db.commit()
+        raise HTTPException(503, "Email verification is temporarily unavailable.") from None
+    return schemas.AuthMessageResponse(message="Email verification code sent.", success=True)
+
+
+@app.post("/api/v1/auth/email/verify-otp", response_model=schemas.AuthMessageResponse)
+def verify_email(payload: schemas.EmailVerificationRequest,
+                 current_user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if not _verify_verification_code(db, current_user.email, "email_verify", payload.otp):
+        raise HTTPException(400, "Invalid or expired verification code")
+    current_user.email_verified_at = datetime.utcnow()
+    db.commit()
+    return schemas.AuthMessageResponse(message="Email verified.", success=True)
+
+
+@app.post("/api/v1/auth/email/login/send-otp", response_model=schemas.AuthMessageResponse)
+def send_email_login_otp(payload: schemas.EmailOtpRequest, request: Request, db: Session = Depends(get_db)):
+    email = payload.email.strip().lower()
+    if not email_service.is_email_configured():
+        raise HTTPException(503, "Email sign-in is temporarily unavailable.")
+    reserve_delivery(db, "email", email, request.client.host if request.client else "unknown")
+    user = db.query(models.User).filter(func.lower(models.User.email) == email).first()
+    if user:
+        code = f"{secrets.randbelow(900000) + 100000:06d}"
+        record = _issue_verification_code(db, email, "email_login", code)
+        try:
+            email_service.send_login_otp_email(email, code)
+        except RuntimeError:
+            record.used = True
+            db.commit()
+            logger.warning("Email sign-in delivery failed")
+    return schemas.AuthMessageResponse(message="If this email is registered, a sign-in code has been sent.", success=True)
+
+
+@app.post("/api/v1/auth/email/login/verify-otp", response_model=schemas.AuthTokenResponse)
+def verify_email_login_otp(payload: schemas.EmailOtpLoginRequest, db: Session = Depends(get_db)):
+    email = payload.email.strip().lower()
+    if not _verify_verification_code(db, email, "email_login", payload.otp):
+        raise HTTPException(400, "Invalid or expired verification code")
+    user = db.query(models.User).filter(func.lower(models.User.email) == email).first()
+    if not user:
+        raise HTTPException(400, "Invalid or expired verification code")
+    user.email_verified_at = datetime.utcnow()
+    db.commit()
+    return schemas.AuthTokenResponse(access_token=create_token(user.id), user=user, is_new_user=False)

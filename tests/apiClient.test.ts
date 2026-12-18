@@ -51,6 +51,48 @@ test('URL encoded login bodies retain form encoding instead of JSON encoding', a
   }
 })
 
+test('cold-start health recovery sends credentials exactly once and preserves 401', async () => {
+  const originalFetch = globalThis.fetch
+  let health = 0
+  let login = 0
+  globalThis.fetch = async (input, init) => {
+    if (String(input).endsWith('/health')) { health++; return Response.json({ status: 'ok' }) }
+    login++
+    assert.equal(init?.method, 'POST')
+    return Response.json({ detail: 'Invalid email or password' }, { status: 401 })
+  }
+  try {
+    await assert.rejects(apiRequest('/login', { method: 'POST', body: new URLSearchParams({ username: 'user@example.test', password: 'wrong' }) }), (error: unknown) => {
+      assert.ok(error instanceof ApiError)
+      assert.equal(error.status, 401)
+      assert.equal(error.message, 'Invalid email or password')
+      return true
+    })
+    assert.equal(health, 1)
+    assert.equal(login, 1)
+  } finally { globalThis.fetch = originalFetch }
+})
+
+test('gateway HTML is replaced with a safe MaiBee startup message', async () => {
+  const originalFetch = globalThis.fetch
+  let posts = 0
+  globalThis.fetch = async (input, init) => {
+    if (String(input).endsWith('/health')) return Response.json({ status: 'ok' })
+    if (init?.method === 'POST') posts++
+    return new Response('<html>private gateway diagnostics</html>', { status: 502 })
+  }
+  try {
+    await assert.rejects(apiRequest('/login', { method: 'POST', body: new URLSearchParams({ username: 'user@example.test', password: 'synthetic' }) }), (error: unknown) => {
+      assert.ok(error instanceof ApiError)
+      assert.equal(error.status, 502)
+      assert.match(error.message, /MaiBee.*starting up/)
+      assert.doesNotMatch(error.message, /private|<html>/)
+      return true
+    })
+    assert.equal(posts, 1)
+  } finally { globalThis.fetch = originalFetch }
+})
+
 test('API errors retain status and show the backend detail message', async () => {
   const originalFetch = globalThis.fetch
   globalThis.fetch = async () => Response.json({ detail: { code: 'ai_provider_unavailable', message: 'Try again soon.' } }, { status: 503 })

@@ -69,7 +69,7 @@ describe('Part 2: Navigation Redesign – Hamburger Menu and Minimal Header', ()
   const foundationCss = fs.readFileSync(path.resolve('src/components/integration-foundation.css'), 'utf-8')
   const matchesPagesTsx = fs.readFileSync(path.resolve('src/pages/MatchesPages.tsx'), 'utf-8')
 
-  it('header contains ONLY Raahi logo on left and 3-line hamburger menu on right', () => {
+  it('header contains ONLY MaiBee logo on left and 3-line hamburger menu on right', () => {
     // Find the header element
     const headerMatch = layoutTsx.match(/<header className="integration-header">([\s\S]*?)<\/header>/)
     assert.ok(headerMatch, 'integration-header must exist')
@@ -139,7 +139,7 @@ describe('Part 2: Navigation Redesign – Hamburger Menu and Minimal Header', ()
   it('implements theme-styled logout confirmation dialog with cancel and confirm handlers', () => {
     assert.ok(layoutTsx.includes('logout-modal-backdrop'), 'must render logout modal backdrop')
     assert.ok(layoutTsx.includes('logout-modal-card'), 'must render logout modal card')
-    assert.ok(layoutTsx.includes('Log Out of Raahi?'), 'dialog must prompt Log Out of Raahi?')
+    assert.ok(layoutTsx.includes('Log Out of MaiBee?'), 'dialog must prompt Log Out of MaiBee?')
     assert.ok(layoutTsx.includes('logout-btn-cancel'), 'dialog must have cancel button')
     assert.ok(layoutTsx.includes('logout-btn-confirm'), 'dialog must have confirm button')
     assert.ok(layoutTsx.includes('logout()'), 'confirming logout must invoke auth logout')

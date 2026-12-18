@@ -77,8 +77,8 @@ export function RegisterPage() {
     }
   }
 
-  if (loading || (user && profileLoading)) return <LoadingState label="Preparing your Raahi account…" />
-  if (user && busy) return <LoadingState label="Setting up your Raahi account…" />
+  if (loading || (user && profileLoading)) return <LoadingState label="Preparing your MaiBee account…" />
+  if (user && busy) return <LoadingState label="Setting up your MaiBee account…" />
   if (user && checkingDestination && !error) return <LoadingState label="Checking your profile status…" />
 
   if (user) return (
@@ -155,7 +155,7 @@ export function RegisterPage() {
           <span>NO GHOSTING. JUST VIBES.</span>
         </div>
         <p className="integration-eyebrow">YOUR NEXT CHAPTER</p>
-        <h1>Create your Raahi account</h1>
+        <h1>Create your MaiBee account</h1>
         <p>One account for your profile, matches and conversations.</p>
 
         <div className="auth-method-switcher" role="tablist" aria-label="Registration methods">
@@ -219,7 +219,7 @@ export function RegisterPage() {
         </button>
 
         <p className="login-signup-copy">Already have an account? <Link to="/login">Log in</Link></p>
-        <Link className="matches-back-link login-back-link" to="/">Back to Raahi home</Link>
+        <Link className="matches-back-link login-back-link" to="/">Back to MaiBee home</Link>
       </Card>
     </PageContainer>
   )

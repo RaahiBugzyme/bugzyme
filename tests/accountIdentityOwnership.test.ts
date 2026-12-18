@@ -74,7 +74,7 @@ test('Test 1 – Stale Profile Isolation: Authenticated user identity takes prec
   }
 
   // Derive display name following the SettingsPage rule
-  const authoritativeName = shreeUser.full_name || shreeUser.username || 'Raahi member'
+  const authoritativeName = shreeUser.full_name || shreeUser.username || 'MaiBee member'
   assert.equal(authoritativeName, 'Shree', 'Must display Shree, never Omkar')
   assert.notEqual(authoritativeName, 'Omkar', 'Must not display stale Omkar')
   assert.notEqual(authoritativeName, 'onkarnagargoje12', 'Must not display developer fallback')
@@ -258,7 +258,7 @@ test('Test 5 – Missing Name: Fallback uses authenticated username and never a 
   }
 
   // Authoritative identity resolution
-  const authoritativeName = userWithoutFullName.full_name || userWithoutFullName.username || 'Raahi member'
+  const authoritativeName = userWithoutFullName.full_name || userWithoutFullName.username || 'MaiBee member'
   assert.equal(authoritativeName, 'shree_username')
   assert.notEqual(authoritativeName, 'onkarnagargoje12')
   assert.notEqual(authoritativeName, 'Omkar')
@@ -267,10 +267,10 @@ test('Test 5 – Missing Name: Fallback uses authenticated username and never a 
   const initial = (authoritativeName.trim()[0] || 'R').toUpperCase()
   assert.equal(initial, 'S')
 
-  // Even completely unauthenticated fallback returns generic Raahi member, never onkarnagargoje12
+  // Even completely unauthenticated fallback returns generic MaiBee member, never onkarnagargoje12
   localStore.clear()
   const defaultProfile = readDemoProfile()
-  assert.equal(defaultProfile?.name, 'Raahi member')
+  assert.equal(defaultProfile?.name, 'MaiBee member')
   assert.notEqual(defaultProfile?.name, 'onkarnagargoje12')
 })
 

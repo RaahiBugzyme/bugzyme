@@ -247,7 +247,7 @@ export default function OnboardingPage() {
                   if (
                     error === dobError ||
                     error === 'Please enter a valid date of birth.' ||
-                    error === 'You must be at least 18 years old to use Raahi.' ||
+                    error === 'You must be at least 18 years old to use MaiBee.' ||
                     error === 'Date of birth cannot be in the future.'
                   ) {
                     setError('')

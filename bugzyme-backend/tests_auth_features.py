@@ -151,7 +151,7 @@ class AuthFeaturesTestCase(unittest.TestCase):
         deliveries = email_service.get_mock_deliveries()
         self.assertEqual(len(deliveries), 1)
         self.assertEqual(deliveries[0]["to"], "realuser@example.com")
-        self.assertIn("Raahi Password Reset Code", deliveries[0]["subject"])
+        self.assertIn("MaiBee Password Reset Code", deliveries[0]["subject"])
 
         # Extract the 6-digit OTP from email body
         match = re.search(r"\b(\d{6})\b", deliveries[0]["text"])
@@ -227,8 +227,8 @@ class AuthFeaturesTestCase(unittest.TestCase):
         self.assertTrue(password_hash.verify(new_pw, refreshed_user.hashed_password))
         self.assertFalse(password_hash.verify(initial_pw, refreshed_user.hashed_password))
 
-    def test_unconfigured_smtp_prevents_account_enumeration(self):
-        """Verify that when SMTP is unconfigured, 503 is returned without leaking account existence."""
+    def test_unconfigured_email_prevents_account_enumeration(self):
+        """Verify that when email is unconfigured, 503 is returned without leaking account existence."""
         email_service.enable_mock_delivery(False)
         with patch.object(email_service, "is_email_configured", return_value=False):
             # User exists in DB
