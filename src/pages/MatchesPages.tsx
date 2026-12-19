@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { AccountAccess } from '../components/AccountAccess'
 import { ReplyPreview } from '../components/ReplyPreview'
+import { ChatGames } from '../components/MemberFeatures'
 import { BowIcon } from '../components/MatchFlowers'
 import { Card } from '../components/Card'
 import { LoadingState } from '../components/LoadingState'
 import { PageContainer } from '../components/PageContainer'
-import { ApiError, fetchProtectedBlob, getAuthToken, resolveMediaUrl } from '../api/client'
+import { ApiError, apiRequest, fetchProtectedBlob, getAuthToken, resolveMediaUrl } from '../api/client'
 import { mergeChatMessage, reduceChatMessages, messagePreview } from '../api/chatState'
 import { BlockConfirmationModal, ReportUserModal, SafetyMenuDropdown } from '../components/SafetyModals'
 import {
@@ -1212,6 +1213,17 @@ export function ConversationPage() {
                 onOpenReport={() => setShowReportModal(true)}
                 onOpenBlock={() => setShowBlockModal(true)}
                 ariaLabel={`Safety options for conversation with ${partnerName}`}
+                onOpenUnmatch={match && !accessEnded ? async () => {
+                  if (!window.confirm(`Unmatch with ${partnerName}? You will no longer be able to send each other messages.`)) return
+                  try {
+                    await apiRequest(`/api/v1/matches/${match.id}`, { method: 'DELETE' })
+                    setAccessEnded(true)
+                    setConnection('ended')
+                    window.dispatchEvent(new Event('raahi:chats-updated'))
+                  } catch (error) {
+                    setError(apiErrorMessage(error, 'Could not unmatch. Please try again.'))
+                  }
+                } : undefined}
               />
             )}
             <Link to="/settings" className="chat-header-settings-pill" title="Settings" aria-label="Settings">
@@ -1220,6 +1232,9 @@ export function ConversationPage() {
           </div>
         </header>
 
+        {partnerUserId && (
+          <ChatGames chatId={chatId} />
+        )}
         {partnerUserId && (
           <>
             <BlockConfirmationModal

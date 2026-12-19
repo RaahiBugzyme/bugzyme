@@ -903,6 +903,7 @@ export function DiscoverProfilePage() {
 
           {/* Right Column: Live Profile Info */}
           <Card className="discover-detail-copy card-enter">
+            <MemberDetails userId={Number(profileId)} />
             <p className="integration-eyebrow">PROFILE DETAILS</p>
             <h1>
               {name}
@@ -982,3 +983,4 @@ export function DiscoverProfilePage() {
 export function DemoMatchPage() {
   return <Navigate to="/matches" replace />
 }
+import { MemberDetails } from '../components/MemberFeatures'

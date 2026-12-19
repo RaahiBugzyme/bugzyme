@@ -228,11 +228,13 @@ export function ReportUserModal({
 export function SafetyMenuDropdown({
   onOpenReport,
   onOpenBlock,
+  onOpenUnmatch,
   buttonClassName = 'safety-menu-trigger',
   ariaLabel = 'Safety and conversation options',
 }: {
   onOpenReport: () => void
   onOpenBlock: () => void
+  onOpenUnmatch?: () => void
   buttonClassName?: string
   ariaLabel?: string
 }) {
@@ -273,6 +275,7 @@ export function SafetyMenuDropdown({
 
       {open && (
         <div className="safety-menu-dropdown" role="menu">
+          {onOpenUnmatch && <button type="button" className="safety-menu-item danger" role="menuitem" onClick={() => { setOpen(false); onOpenUnmatch() }}>Unmatch</button>}
           <button
             type="button"
             className="safety-menu-item"

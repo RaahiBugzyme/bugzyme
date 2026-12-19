@@ -791,6 +791,13 @@
 .conv-row-avatar-ring { flex-shrink:0; }
 
 /* Phones and tablets show one pane at a time; Back opens the chat index. */
+@media (max-width:600px) {
+  .conversation-header { display:grid; grid-template-columns:44px 44px minmax(0,1fr); gap:8px; padding:12px; }
+  .chat-header-copy { width:100%; min-width:0; }
+  .chat-header-status-line,.chat-header-vibe-line { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .chat-header-actions { grid-column:1 / -1; justify-content:flex-end; flex-wrap:wrap; padding-left:48px; }
+  .conversation-layout-mode .chat-notification-toggle { top:84px; left:28px; right:auto; }
+}
 @media (max-width:1023px) {
   .conversations-desktop-layout { flex-direction:column; gap:0; width:100%; max-width:100%; }
   .conversations-desktop-layout > .desktop-only { display:none !important; }

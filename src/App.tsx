@@ -18,6 +18,7 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { DatingProfileProvider } from './state/DatingProfileContext'
 import VerificationPage from './pages/VerificationPage'
+import { PreferencesPage, CommunityPage } from './components/MemberFeatures'
 
 const OnboardingPage = lazy(() => import('./pages/OnboardingPage'))
 
@@ -51,6 +52,8 @@ export default function App() {
             <Route path="/profile/create" element={<ProfilePage />} />
             <Route path="/profile/edit" element={<ProfilePage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/preferences" element={<PreferencesPage />} />
+            <Route path="/community" element={<CommunityPage />} />
             <Route path="/privacy" element={<PrivacySafetyPage />} />
             <Route path="/help" element={<HelpSupportPage />} />
           </Route>

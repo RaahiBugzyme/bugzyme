@@ -87,7 +87,7 @@ def send_password_reset_otp_email(recipient_email: str, otp_code: str) -> None:
 </head>
 <body>
   <div class="container">
-    <div class="header">Raahi ✨</div>
+    <div class="header">MaiBee ✨</div>
     <p>We received a request to reset your password.</p>
     <p>Your one-time 6-digit verification code is:</p>
     <div class="code-box">{otp_code}</div>
@@ -135,7 +135,7 @@ def send_password_reset_link_email(recipient_email: str, reset_url: str) -> None
 </head>
 <body>
   <div class="container">
-    <div class="header">Raahi ✨</div>
+    <div class="header">MaiBee ✨</div>
     <p>We received a request to reset your password.</p>
     <p>Click the button below to choose a new password:</p>
     <p><a class="button" href="{reset_url}">Reset Password</a></p>

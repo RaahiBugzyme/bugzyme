@@ -335,11 +335,23 @@ app = FastAPI(
 # served only through authenticated, membership-checked routes below.
 UPLOAD_PROFILES_DIR = (Path(__file__).resolve().parent.parent / "uploads" / "profiles").resolve()
 os.makedirs(UPLOAD_PROFILES_DIR, exist_ok=True)
-app.mount(
-    "/uploads/profiles",
-    StaticFiles(directory=str(UPLOAD_PROFILES_DIR)),
-    name="profile-uploads"
-)
+@app.get("/uploads/profiles/{filename}")
+def public_profile_photo(filename: str, db: Session = Depends(get_db)):
+    # Only images attached to a current profile are public. Never serve arbitrary paths.
+    photo = db.query(models.ProfilePhoto).filter(
+        models.ProfilePhoto.photo_url == f"/uploads/profiles/{filename}"
+    ).first()
+    if not photo:
+        raise HTTPException(404, "Profile photo not found")
+    asset = db.get(models.ProfilePhotoAsset, photo.id)
+    if asset:
+        return Response(content=asset.content, media_type=asset.mime_type,
+                        headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff"})
+    from fastapi.responses import FileResponse
+    local_path = (UPLOAD_PROFILES_DIR / filename).resolve()
+    if local_path.parent != UPLOAD_PROFILES_DIR or not local_path.is_file():
+        raise HTTPException(404, "This photo needs to be uploaded again")
+    return FileResponse(local_path, headers={"X-Content-Type-Options": "nosniff"})
 
 
 @app.middleware("http")
@@ -4613,9 +4625,6 @@ async def upload_profile_photo(
     photo_filename = f"{storage_key}{ext}"
     actual_path = UPLOAD_PROFILES_DIR / photo_filename
 
-    with open(actual_path, 'wb') as f:
-        f.write(content)
-
     await file.close()
 
     # Get max display order
@@ -4633,6 +4642,11 @@ async def upload_profile_photo(
     )
 
     db.add(db_photo)
+    db.flush()
+    db.add(models.ProfilePhotoAsset(
+        photo_id=db_photo.id, filename=photo_filename,
+        mime_type=mime_type, content=content,
+    ))
     db.commit()
     db.refresh(db_photo)
 
@@ -6176,6 +6190,8 @@ def get_feed(
     # One profile per user is guaranteed by uq_user_profile. NOT EXISTS avoids
     # multiplying rows through block/swipe joins and keeps exclusions in SQL.
     eligibility_filters = _feed_eligibility_filters(profile, date.today())
+    from .member_features import preference_filters
+    eligibility_filters.extend(preference_filters(db, current_user.id))
     no_block = ~_feed_block_exists(db, current_user.id)
     eligible_candidate_ids = db.query(models.User.id).join(
         models.UserProfile,
@@ -6255,6 +6271,8 @@ def search_profiles(
     today = date.today()
 
     eligibility_filters = _feed_eligibility_filters(requester_profile, today)
+    from .member_features import preference_filters
+    eligibility_filters.extend(preference_filters(db, current_user.id))
     no_block = ~_feed_block_exists(db, current_user.id)
 
     query = db.query(models.User, models.UserProfile).join(
@@ -6455,3 +6473,7 @@ def verify_email_login_otp(payload: schemas.EmailOtpLoginRequest, db: Session = 
     user.email_verified_at = datetime.utcnow()
     db.commit()
     return schemas.AuthTokenResponse(access_token=create_token(user.id), user=user, is_new_user=False)
+
+
+from .member_features import router as member_features_router
+app.include_router(member_features_router(get_current_user, active_chat_for_interaction, other_user, _require_verified_profile))

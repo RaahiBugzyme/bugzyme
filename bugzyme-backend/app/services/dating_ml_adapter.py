@@ -417,9 +417,9 @@ class DatingMLAdapter:
                 "matching_status": "scored" if item else (
                     "model_ineligible" if pair_orientation_available else "orientation_consent_required"
                 ),
-                "is_face_verified": True,
-                "is_id_verified": True,
-                "verification_badge_required": True,
+                "is_face_verified": bool(profile.is_face_verified),
+                "is_id_verified": bool(profile.is_id_verified),
+                "verification_badge_required": False,
             })
         feed_rows.sort(key=lambda row: (
             row["matching_status"] != "scored",

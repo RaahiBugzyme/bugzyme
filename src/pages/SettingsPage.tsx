@@ -724,6 +724,14 @@ export function SettingsPage() {
 
       {/* 6. SECTION: VERIFICATION */}
       <div className="settings-group">
+        <h3 className="settings-group-title">Preferences, games & community</h3>
+        <div className="settings-group-card">
+          <Link to="/preferences" className="settings-row clickable">Profile details & discovery filters</Link>
+          <Link to="/conversations" className="settings-row clickable">Play board games with your matches</Link>
+          <Link to="/community" className="settings-row clickable">Interest communities</Link>
+        </div>
+      </div>
+      <div className="settings-group">
         <h3 className="settings-group-title">Verification</h3>
         <div className="settings-group-card">
           <Link to="/verification" className="settings-row clickable">

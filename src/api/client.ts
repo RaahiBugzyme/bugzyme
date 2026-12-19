@@ -1,3 +1,5 @@
+import { waitForBackend } from './backendReadiness.ts'
+
 export const AUTH_TOKEN_KEY = 'raahi.authToken.v1'
 
 type ClientImportMeta = ImportMeta & {
@@ -86,6 +88,14 @@ function notifyUnauthorized() {
 }
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  // Only the health GET is retried. Credentials and other mutations are sent once.
+  if (path === '/login' && init.method?.toUpperCase() === 'POST') {
+    try {
+      await waitForBackend(apiUrl('/health'))
+    } catch (error) {
+      throw new ApiError(0, error instanceof Error ? error.message : 'MaiBee is temporarily unavailable. Please try again.', null)
+    }
+  }
   const headers = new Headers(init.headers)
   const token = getAuthToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
@@ -95,9 +105,17 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     headers.set('Content-Type', 'application/json')
   }
   let response: Response
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  if (init.signal?.aborted) controller.abort()
+  init.signal?.addEventListener('abort', abort, { once: true })
+  const timer = setTimeout(abort, 30_000)
   try {
-    response = await fetch(apiUrl(path), { ...init, headers })
+    response = await fetch(apiUrl(path), { ...init, headers, signal: controller.signal })
   } catch (error) {
+    if (controller.signal.aborted) {
+      throw new ApiError(0, 'MaiBee is taking longer than usual to respond. Please try again in a moment.', null)
+    }
     if (error instanceof TypeError) {
       const targetUrl = apiUrl(path)
       let destination: string
@@ -109,11 +127,14 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
       }
       throw new ApiError(
         0,
-        `Raahi could not reach its backend at ${destination}. Check that the backend is running on ${API_BASE_URL || 'the configured address'} and your connection is working.`,
+        `MaiBee could not reach its backend at ${destination}. Please check your connection and try again in a moment.`,
         null
       )
     }
     throw error
+  } finally {
+    clearTimeout(timer)
+    init.signal?.removeEventListener('abort', abort)
   }
   if (response.status === 401) notifyUnauthorized()
   const contentType = response.headers.get('content-type') ?? ''
@@ -121,6 +142,9 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     ? await response.json().catch(() => null)
     : await response.text().catch(() => '')
   if (!response.ok) {
+    if ([502, 503, 504].includes(response.status) && !contentType.includes('application/json')) {
+      throw new ApiError(response.status, 'MaiBee is temporarily unavailable or starting up. Please wait a moment and try again.', null)
+    }
     const detail = payload && typeof payload === 'object' && 'detail' in payload
       ? (payload as { detail: unknown }).detail
       : payload

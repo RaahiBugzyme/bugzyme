@@ -3,6 +3,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
+    LargeBinary,
     Column,
     CheckConstraint,
     DateTime,
@@ -22,6 +23,44 @@ from sqlalchemy.orm import relationship
 from pgvector.sqlalchemy import Vector
 
 from .database import Base
+
+
+class ProfilePhotoAsset(Base):
+    """Durable public profile media, retained across ephemeral server deployments."""
+    __tablename__ = "profile_photo_assets"
+    photo_id = Column(Integer, ForeignKey("profile_photos.id", ondelete="CASCADE"), primary_key=True)
+    filename = Column(String(100), unique=True, nullable=False)
+    mime_type = Column(String(40), nullable=False)
+    content = Column(LargeBinary, nullable=False)
+
+
+class MemberPreferences(Base):
+    __tablename__ = "member_preferences"
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    details = Column(JSON, nullable=False, default=dict)
+    preferences = Column(JSON, nullable=False, default=dict)
+
+
+class BoardGame(Base):
+    __tablename__ = "board_games"
+    id = Column(Integer, primary_key=True)
+    chat_id = Column(Integer, ForeignKey("chats.id", ondelete="CASCADE"), nullable=False, index=True)
+    state = Column(JSON, nullable=False)
+
+
+class CommunityMembership(Base):
+    __tablename__ = "community_memberships"
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    group_key = Column(String(40), primary_key=True)
+
+
+class CommunityPost(Base):
+    __tablename__ = "community_posts"
+    id = Column(Integer, primary_key=True)
+    group_key = Column(String(40), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    body = Column(String(2000), nullable=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 
 
 class User(Base):

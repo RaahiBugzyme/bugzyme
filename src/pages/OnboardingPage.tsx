@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
-import { ApiError } from '../api/client'
+import { ApiError, apiRequest } from '../api/client'
+import { MemberOptionsFields, blankMemberOptions, type MemberOptions } from '../components/MemberFeatures'
 import { createDatingProfile, updateDatingProfile, uploadProfilePhoto, type DatingProfileInput, type DatingGender } from '../api/datingProfile'
 import { useAuth } from '../state/AuthContext'
 import { useDatingProfile } from '../state/DatingProfileContext'
@@ -24,6 +25,8 @@ function normalizeStep(value: string | undefined) {
 }
 
 export default function OnboardingPage() {
+  const [memberOptions, setMemberOptions] = useState<MemberOptions>(blankMemberOptions)
+  useEffect(() => { apiRequest<MemberOptions>('/api/v1/member/preferences').then(setMemberOptions).catch(() => {}) }, [])
   const step = normalizeStep(useParams().step)
   const navigate = useNavigate()
   const { user, updateUser } = useAuth()
@@ -107,6 +110,7 @@ export default function OnboardingPage() {
       }
       const saved = profile ? await updateDatingProfile(payload) : await createDatingProfile(payload)
       setProfile(saved)
+      await apiRequest('/api/v1/member/preferences', { method: 'PUT', body: JSON.stringify(memberOptions) })
       await updateUser({ full_name: fullName.trim(), bio: bio.trim() })
       if (photos.length) {
         for (const file of photos) await uploadProfilePhoto(file, setPhotoProgress)
@@ -363,6 +367,7 @@ export default function OnboardingPage() {
           )}
           {photoProgress > 0 && <p role="status">Photo upload: {photoProgress}%</p>}
           <p className="onboarding-flow-privacy">Photos are saved to your profile and displayed to matches. You can customize your full interests, profession, and education on your Profile page.</p>
+          <MemberOptionsFields value={memberOptions} onChange={setMemberOptions} />
           {error && <p className="onboarding-flow-error" role="alert">{error}</p>}{success && <p role="status">{success}</p>}
           <div className="onboarding-flow-actions"><button type="button" className="onboarding-flow-secondary" onClick={() => next('preferences')}>← Back</button><button className="onboarding-flow-primary" disabled={busy || !isDobValid}>{busy ? 'Saving…' : 'Save & continue'}</button></div>
         </form>

@@ -3,7 +3,7 @@ services:
   # Deployments are manual. Database migrations are operator-run only; this
   # blueprint intentionally does not execute Alembic against Neon.
   - type: web
-    name: bugzyme-backend
+    name: MaibeeWE
     runtime: python
     branch: main
     rootDir: bugzyme-backend
@@ -61,17 +61,17 @@ services:
       - key: RAAHI_ENVIRONMENT
         value: production
       - key: ALLOWED_ORIGINS
-        value: https://bugzyme-frontend.onrender.com
+        value: https://maibee-web.onrender.com
       - key: FRONTEND_URL
-        value: https://bugzyme-frontend.onrender.com
+        value: https://maibee-web.onrender.com
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
       - key: GOOGLE_AUTH_REDIRECT_URI
-        value: https://bugzyme-backend.onrender.com/api/v1/auth/google/callback
+        value: https://maibee-web.onrender.com/auth/google/callback
       - key: GOOGLE_REDIRECT_URI
-        value: https://bugzyme-backend.onrender.com/api/v1/auth/google/callback
+        value: https://maibee-web.onrender.com/auth/google/callback
       - key: GROQ_API_KEY
         sync: false
       - key: GEMINI_API_KEY
@@ -136,13 +136,13 @@ services:
 
   # Existing Purple/Pink React UI. No UI source or theme changes are made.
   - type: static
-    name: bugzyme-frontend
+    name: maibee-web
     runtime: node
     branch: main
-    rootDir: raahi-frontend
+    rootDir: ''
     plan: free
     autoDeploy: false
-    buildCommand: npm install && npm run build
+    buildCommand: npm ci && npm run build
     staticPublishPath: dist
     routes:
       - type: rewrite
@@ -152,6 +152,6 @@ services:
       - key: NODE_VERSION
         value: "22.14.0"
       - key: VITE_API_BASE_URL
-        value: https://bugzyme-backend.onrender.com
+        value: https://maibeewe.onrender.com
       - key: VITE_ENABLE_DEMO_MODE
         value: "false"

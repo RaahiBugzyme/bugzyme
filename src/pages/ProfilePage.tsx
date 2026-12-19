@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { Card } from '../components/Card'
+import { MemberDetails } from '../components/MemberFeatures'
 import { Dialog } from '../components/Dialog'
 import { generationThemes, type GenerationId } from '../data/generations'
 import { matchEraOptions, type MatchEraId } from '../data/profiles'
@@ -139,6 +140,7 @@ export function ProfilePage() {
   const [previewIndex, setPreviewIndex] = useState<number | null>(null)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [isPublicPreview, setIsPublicPreview] = useState(false)
+  const [missingPhoto, setMissingPhoto] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [uploadProgress, setUploadProgress] = useState<number | null>(null)
   const [detectingLocation, setDetectingLocation] = useState(false)
@@ -488,6 +490,7 @@ export function ProfilePage() {
                 <Link to="/settings" className="profile-button secondary">
                   <span aria-hidden="true">⚙</span> Settings
                 </Link>
+                <Link to="/preferences" className="profile-button secondary">Interests & preferences</Link>
               </>
             )}
           </div>
@@ -532,6 +535,7 @@ export function ProfilePage() {
           </div>
         )}
 
+        {missingPhoto && isOwner && <p className="profile-error" role="alert">A saved photo is unavailable. Open Edit profile, remove the unavailable photo, and upload your original again.</p>}
         <div className="profile-view-grid">
           {/* Main Profile Card */}
           <Card className="profile-view-card profile-person-card card-enter">
@@ -546,6 +550,7 @@ export function ProfilePage() {
                   src={resolveMediaUrl(viewProfile.photos[0])}
                   alt={`${viewProfile.name}'s primary profile`}
                   onError={e => {
+                    setMissingPhoto(true)
                     e.currentTarget.src = generatePresetPortrait(viewProfile.name || 'Raahi', viewProfile.era)
                   }}
                 />
@@ -606,6 +611,7 @@ export function ProfilePage() {
               )}
 
               <p className="profile-bio">{viewProfile.bio}</p>
+              {user && <MemberDetails userId={user.id} />}
 
               <div className="profile-tags">
                 {viewProfile.interests.map(interest => (
@@ -766,6 +772,7 @@ export function ProfilePage() {
           Cancel
         </button>
       </div>
+      {missingPhoto && <p className="profile-error" role="alert">A saved photo is unavailable. Remove it below and upload your original again.</p>}
 
       <Card className="profile-form-card">
         <form onSubmit={save} noValidate>
@@ -797,6 +804,7 @@ export function ProfilePage() {
                       src={resolveMediaUrl(photo)}
                       alt={`Profile photo ${index + 1}`}
                       onError={e => {
+                        setMissingPhoto(true)
                         e.currentTarget.src = generatePresetPortrait(draft.name || 'Raahi', draft.era)
                       }}
                     />

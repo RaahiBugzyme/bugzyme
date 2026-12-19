@@ -16,7 +16,7 @@ def _backend_service():
     return next(
         service
         for service in _load_blueprint()["services"]
-        if service["name"] == "bugzyme-backend"
+        if service["type"] == "web"
     )
 
 
@@ -81,7 +81,7 @@ def test_frontend_contract_environment_and_health_check_present():
     data = _load_blueprint()
     backend = _backend_service()
     assert backend["healthCheckPath"] == "/health"
-    frontend = next(service for service in data["services"] if service["name"] == "bugzyme-frontend")
+    frontend = next(service for service in data["services"] if service["type"] == "static")
     env = {item["key"]: item["value"] for item in frontend["envVars"]}
     assert env["VITE_ENABLE_DEMO_MODE"] == "false"
     assert env["VITE_API_BASE_URL"].startswith("https://")
@@ -105,3 +105,17 @@ def test_cpu_release_preserves_production_layout_and_ai():
     assert env['ENABLE_HEAVY_AI'] == 'false'
     assert env['CLOUDFLARE_QUALITY_VALIDATED'] == 'false'
     assert env['AI_REQUIRE_FREE_PROVIDERS'] == 'true'
+
+
+def test_maibee_production_origins_match_frontend_and_login_backend():
+    services = _load_blueprint()["services"]
+    backend = _backend_service()
+    frontend = next(s for s in services if s["type"] == "static")
+    env = {v["key"]: v.get("value") for v in backend["envVars"]}
+    client_env = {v["key"]: v.get("value") for v in frontend["envVars"]}
+    assert env["ALLOWED_ORIGINS"] == env["FRONTEND_URL"] == "https://maibee-web.onrender.com"
+    assert env["GOOGLE_AUTH_REDIRECT_URI"] == "https://maibee-web.onrender.com/auth/google/callback"
+    assert client_env["VITE_API_BASE_URL"] == "https://maibeewe.onrender.com"
+    assert frontend["rootDir"] == ""
+    assert frontend["buildCommand"] == "npm ci && npm run build"
+    assert backend["plan"] == "free"
