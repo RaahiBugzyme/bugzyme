@@ -1,0 +1,66 @@
+name: MaiBee uptime
+
+on:
+  schedule:
+    # Offset from the hour to reduce scheduled-run congestion; UTC, every 10 minutes.
+    - cron: '3,13,23,33,43,53 * * * *'
+  workflow_dispatch:
+
+# Public endpoints only: no checkout, credentials, repository writes or paid runners.
+permissions: {}
+
+concurrency:
+  group: maibee-uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'RaahiBugzyme/bugzyme' && vars.MAIBEE_UPTIME_ENABLED != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Wake backend and verify authentication routing
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error \
+            --connect-timeout 10 --max-time 25 \
+            --retry 4 --retry-delay 5 --retry-all-errors --retry-max-time 120 \
+            --header 'Cache-Control: no-cache' \
+            --user-agent 'MaiBee-Health-Monitor/1.0' \
+            --output "$RUNNER_TEMP/maibee-health.json" \
+            https://maibeewe.onrender.com/health
+          python3 - "$RUNNER_TEMP/maibee-health.json" <<'PY'
+          import json, sys
+          with open(sys.argv[1]) as health_file:
+              health = json.load(health_file)
+          if health.get('status') != 'ok':
+              raise SystemExit('MaiBee health response is not ready')
+          print('MaiBee backend is healthy')
+          PY
+          curl --fail --silent --show-error \
+            --connect-timeout 10 --max-time 20 \
+            --request OPTIONS \
+            --header 'Origin: https://maibee-web.onrender.com' \
+            --header 'Access-Control-Request-Method: POST' \
+            --header 'Access-Control-Request-Headers: content-type' \
+            --dump-header "$RUNNER_TEMP/maibee-cors.txt" --output /dev/null \
+            https://maibeewe.onrender.com/login
+          python3 - "$RUNNER_TEMP/maibee-cors.txt" <<'PY'
+          import sys
+          with open(sys.argv[1]) as header_file:
+              headers = header_file.read().lower()
+          if 'access-control-allow-origin: https://maibee-web.onrender.com' not in headers:
+              raise SystemExit('MaiBee login CORS does not allow its frontend')
+          print('MaiBee login CORS is healthy; no login credentials were submitted')
+          PY
+          {
+            echo '### MaiBee uptime check passed'
+            echo '- Backend health: ready'
+            echo '- Login CORS: production frontend allowed'
+            echo '- No credentials, account changes, migrations or paid upgrades'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Report persistent outage
+        if: failure()
+        run: |
+          echo '::error::MaiBee did not become healthy within the bounded retry window. Inspect Render deployment status and free-hour allowance. This monitor cannot override provider suspension.'
