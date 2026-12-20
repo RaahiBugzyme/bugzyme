@@ -178,7 +178,7 @@ export default function OnboardingPage() {
             <span className="match-radio-v3" aria-hidden="true" />
           </button>
         })}</div>
-        <button className="onboarding-flow-primary btn-cta" disabled={!draft.era && !profile?.era} onClick={() => next('situationship')}>Next <span className="btn-arrow">→</span></button>
+        <button className="onboarding-flow-primary btn-cta" onClick={() => { updateDraft({ era: selectedEra }); next('situationship') }}>Next <span className="btn-arrow">→</span></button>
       </>}
       {step === 'situationship' && <>
         <h1>{selectedTheme.vibeTitle} <span className={`e ${selectedTheme.vibeHeadingAnimation}`}>{selectedTheme.vibeHeadingEmoji}</span></h1><p className="onboarding-flow-sub">{selectedTheme.vibeSubtitle}</p>
