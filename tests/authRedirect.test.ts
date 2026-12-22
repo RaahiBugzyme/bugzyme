@@ -17,24 +17,24 @@ test('auth return path rejects external and protocol-relative destinations', () 
   assert.equal(safeReturnPath('/\\\\example.test'), '/conversations')
 })
 
-test('login resumes onboarding and lets complete profiles enter regardless of verification state', () => {
+test('login resumes onboarding and defers eligibility and progress to the server journey', () => {
   const complete = { id: 1, is_face_verified: true, is_id_verified: true, verification_status: 'verified' } as DatingProfile
   const unverified = { id: 1, is_face_verified: false, is_id_verified: false, verification_status: 'unverified' } as DatingProfile
-  assert.equal(postAuthenticationDestination(null), '/onboarding/era')
-  assert.equal(postAuthenticationDestination(unverified), '/discover')
-  assert.equal(postAuthenticationDestination(complete), '/discover')
+  assert.equal(postAuthenticationDestination(null), '/setup/resume')
+  assert.equal(postAuthenticationDestination(unverified), '/setup/resume')
+  assert.equal(postAuthenticationDestination(complete), '/setup/resume')
   const pending = { ...complete, verification_status: 'pending' } as DatingProfile
   assert.equal(isVerificationApproved(pending, { ...approved, current_status: 'pending', is_face_verified: false, is_id_verified: false }), false)
-  assert.equal(postAuthenticationDestination(pending, { ...approved, current_status: 'pending', is_face_verified: false, is_id_verified: false }), '/discover')
-  assert.equal(postAuthenticationDestination(complete, approved), '/discover')
+  assert.equal(postAuthenticationDestination(pending, { ...approved, current_status: 'pending', is_face_verified: false, is_id_verified: false }), '/setup/resume')
+  assert.equal(postAuthenticationDestination(complete, approved), '/setup/resume')
   assert.equal(postAuthenticationDestination(complete, approved, '/conversations/42?from=matches'), '/conversations/42?from=matches')
   assert.equal(postAuthenticationDestination(complete, approved, 'https://example.test'), '/conversations')
 })
 
-test('pending verification remains unapproved while app navigation remains available', () => {
+test('pending verification remains unapproved while connection management remains available', () => {
   const complete = { id: 1, is_face_verified: true, is_id_verified: true, verification_status: 'pending' } as DatingProfile
   const pending = { ...approved, current_status: 'pending', is_face_verified: false, is_id_verified: false }
   assert.equal(isVerificationApproved(complete, pending), false)
-  assert.equal(postAuthenticationDestination(complete, pending), '/discover')
+  assert.equal(postAuthenticationDestination(complete, pending), '/setup/resume')
   assert.equal(postAuthenticationDestination(complete, null, '/matches'), '/matches')
 })

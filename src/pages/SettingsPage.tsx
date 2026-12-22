@@ -1,3 +1,4 @@
+import { fetchJourney, patchJourney } from '../api/journey'
 import { EmailOtpAuth } from '../components/EmailOtpAuth'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -123,6 +124,9 @@ export function SettingsPage() {
     setSavingProfile(true)
     try {
       if (user) {
+        const draft = await fetchJourney()
+        const identity = await patchJourney(draft.revision, 'identity', { ...draft.data.identity, display_name: nextName }, true)
+        await patchJourney(identity.revision, 'introduction', { ...identity.data.introduction, bio: nextBio }, true)
         await updateUser({
           full_name: nextName,
           bio: nextBio,
@@ -647,7 +651,8 @@ export function SettingsPage() {
                     role="radio"
                     aria-checked={isSelected}
                     className={`settings-theme-option${isSelected ? ' selected' : ''}`}
-                    onClick={() => {
+                    onClick={async () => {
+                      try { const draft = await fetchJourney(); await patchJourney(draft.revision, 'welcome', { theme: themeId }, true) } catch { showToast('Theme could not be saved to your account. Please retry.'); return }
                       setGeneration(themeId)
                       showToast(`Switched to ${item.name} theme ✨`)
                     }}
@@ -726,7 +731,10 @@ export function SettingsPage() {
       <div className="settings-group">
         <h3 className="settings-group-title">Preferences, games & community</h3>
         <div className="settings-group-card">
-          <Link to="/preferences" className="settings-row clickable">Profile details & discovery filters</Link>
+          <Link to="/setup/preferences" className="settings-row clickable">Purpose-specific discovery filters</Link>
+            <Link to="/setup/privacy" className="settings-row clickable">Visibility, sharing & consent</Link>
+            <Link to="/setup/location" className="settings-row clickable">Worldwide & city radius</Link>
+            <Link to="/setup/review" className="settings-row clickable">Profile publication & review</Link>
           <Link to="/conversations" className="settings-row clickable">Play board games with your matches</Link>
           <Link to="/community" className="settings-row clickable">Interest communities</Link>
         </div>
@@ -738,7 +746,7 @@ export function SettingsPage() {
             <div className="settings-row-icon" aria-hidden="true">🪪</div>
             <div className="settings-row-info">
               <span className="settings-row-title">Identity & Photo Verification</span>
-              <span className="settings-row-desc">Submit selfie & student/work ID for verified badge</span>
+              <span className="settings-row-desc">Submit government ID for adult review; photo verification is separate</span>
             </div>
             <div className="settings-row-ctrl">
               {isFullyVerified ? (

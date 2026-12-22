@@ -143,7 +143,13 @@ def read_evidence(evidence_key: str) -> bytes:
     try:
         encrypted = path.read_bytes()
     except OSError as exc:
-        raise FileNotFoundError("Verification evidence is unavailable") from exc
+        from .database import SessionLocal
+        from .models import VerificationEvidenceAsset
+        with SessionLocal() as db:
+            asset = db.get(VerificationEvidenceAsset, evidence_key)
+            if not asset:
+                raise FileNotFoundError("Verification evidence is unavailable") from exc
+            encrypted = asset.encrypted_content
     try:
         return _fernet().decrypt(encrypted)
     except InvalidToken as exc:
@@ -155,6 +161,13 @@ def delete_evidence(evidence_key: str | None) -> bool:
         return True
     try:
         evidence_path(evidence_key).unlink(missing_ok=True)
+        from .database import SessionLocal
+        from .models import VerificationEvidenceAsset
+        with SessionLocal() as db:
+            asset = db.get(VerificationEvidenceAsset, evidence_key)
+            if asset:
+                db.delete(asset)
+                db.commit()
         return True
     except (OSError, ValueError, EvidenceConfigurationError):
         # Do not log sensitive paths or let cleanup failures leak evidence.

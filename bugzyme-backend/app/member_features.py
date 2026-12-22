@@ -149,8 +149,8 @@ def router(get_current_user, active_chat, other_user, require_profile):
 
     @api.get("/member/{user_id}/details")
     def get_details(user_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-        require_profile(db, user.id)
-        require_profile(db, user_id)
+        if user_id != user.id:
+            raise HTTPException(409, "Use the purpose-specific profile endpoint; private details are not public")
         blocked = db.query(models.UserBlock).filter(or_(and_(models.UserBlock.blocker_id == user.id, models.UserBlock.blocked_id == user_id), and_(models.UserBlock.blocker_id == user_id, models.UserBlock.blocked_id == user.id))).first()
         if blocked or not db.get(models.User, user_id):
             raise HTTPException(404, "Profile unavailable")

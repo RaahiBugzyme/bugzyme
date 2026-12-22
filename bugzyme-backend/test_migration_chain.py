@@ -36,6 +36,7 @@ EXPECTED_PARENTS = {
     "b6d1e4f7a9c2": "f4a7c1e9d2b8",
     "d7a91f23b456": "b6d1e4f7a9c2",
     "e82b64d5a701": "d7a91f23b456",
+    "a04d86f7c903": "e82b64d5a701",
 }
 
 
@@ -46,7 +47,7 @@ class MigrationChainStructureTests(unittest.TestCase):
         revisions = {revision.revision: revision for revision in script.walk_revisions()}
 
         self.assertEqual(set(revisions), set(EXPECTED_PARENTS))
-        self.assertEqual(script.get_heads(), ["e82b64d5a701"])
+        self.assertEqual(script.get_heads(), ["a04d86f7c903"])
         self.assertEqual(script.get_base(), "0ab4c9d72e61")
         for revision_id, expected_parent in EXPECTED_PARENTS.items():
             with self.subTest(revision=revision_id):
@@ -129,7 +130,7 @@ class DisposableMigrationIntegrationTests(unittest.TestCase):
                 revision = connection.execute(text(
                     "SELECT version_num FROM public.alembic_version"
                 )).scalar_one()
-                self.assertEqual(revision, "e82b64d5a701")
+                self.assertEqual(revision, "a04d86f7c903")
                 verification_constraints = inspector.get_check_constraints(
                     "user_verifications", schema="public"
                 )

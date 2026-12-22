@@ -819,7 +819,9 @@ export function ConversationPage() {
     ])
       .then(([chats, matchesRes, history]) => {
         if (!alive) return
-        setChat(chats.find(item => item.chat_id === chatId) ?? null)
+        const currentChat = chats.find(item => item.chat_id === chatId) ?? null
+        setChat(currentChat)
+        setAccessEnded(currentChat?.can_message !== true)
         const matchData = (matchesRes.matches || []).find(item => item.chat_id === chatId) ?? null
         setMatch(matchData)
         setMessages(history)
@@ -990,6 +992,7 @@ export function ConversationPage() {
       }
       const message = await sendTextMessage(chatId, content, replyTo?.id)
       setMessages(current => mergeChatMessage(current, message))
+      void fetchChats().then(chats => setAccessEnded(chats.find(chat => chat.chat_id === chatId)?.can_message !== true)).catch(() => {})
       setDraft(''); setReplyTo(null); setSelectedSuggestion(null); setShowEmojiPicker(false)
       if (selected) {
         try { await trackSuggestionEvent(selected.id, 'sent', `${selected.eventKey}-sent`, { message_id: message.id, edited: content !== selected.text }) }
@@ -1199,7 +1202,7 @@ export function ConversationPage() {
               <span className="chat-seen-eye">👁</span> {presence ? 'Active now' : partner?.last_seen ? formatLastSeen(partner.last_seen, false) : 'Active mutual match'}
             </p>
             <p className="chat-header-vibe-line">
-              <span>{getEraLabel(match?.era)} • {match?.compatibility_score ? `${match.compatibility_score}% match` : 'Mutual match'}</span>
+              <span>{getEraLabel(match?.era)} • Mutual connection</span>
             </p>
           </div>
           <div className="chat-header-actions">
@@ -1263,7 +1266,7 @@ export function ConversationPage() {
         )}
 
         {callNotice && <div className="chat-toast" role="status">{callNotice}</div>}
-        {accessEnded && <div className="conversation-disclaimer"><span aria-hidden="true">✦</span><p>This match has ended. History remains readable; sending, AI tools, and new media are disabled.</p><button type="button" className="chat-remove-ended-btn" onClick={() => void removeConversation()}>Remove conversation</button></div>}
+        {accessEnded && <div className="conversation-disclaimer"><span aria-hidden="true">✦</span><p>Messaging requires an active, accepted purpose connection and approved profiles. History remains readable; sending and new media are disabled.</p><button type="button" className="chat-remove-ended-btn" onClick={() => void removeConversation()}>Remove conversation</button></div>}
         {error && <p className="chat-inline-error" role="alert">{error}</p>}
 
         {/* Conversation Message Area */}

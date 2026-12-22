@@ -41,6 +41,82 @@ class MemberPreferences(Base):
     preferences = Column(JSON, nullable=False, default=dict)
 
 
+class VerificationEvidenceAsset(Base):
+    """Encrypted private evidence, durable across ephemeral server deployments."""
+    __tablename__ = "verification_evidence_assets"
+    evidence_key = Column(String(32), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    encrypted_content = Column(LargeBinary, nullable=False)
+
+
+class JourneyState(Base):
+    __tablename__ = "journey_states"
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    data = Column(JSON, nullable=False, default=dict)
+    completed = Column(JSON, nullable=False, default=list)
+    step = Column(String(30), nullable=False, default="welcome")
+    revision = Column(Integer, nullable=False, default=0)
+    published = Column(Boolean, nullable=False, default=False)
+    paused = Column(Boolean, nullable=False, default=False)
+    assured_dob = Column(Date, nullable=True)
+    verification_id = Column(Integer, ForeignKey("user_verifications.id", ondelete="SET NULL"), nullable=True)
+    safety_state = Column(String(20), nullable=False, default="pending")
+    content_status = Column(String(20), nullable=False, default="pending")
+    review_reason = Column(String(500), nullable=True)
+    reviewer_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+    last_active_at = Column(DateTime, nullable=True)
+    __table_args__ = (Index("ix_journey_discovery", "published", "paused", "safety_state", "last_active_at"),)
+
+
+class JourneyPhotoReview(Base):
+    __tablename__ = "journey_photo_reviews"
+    photo_id = Column(Integer, ForeignKey("profile_photos.id", ondelete="CASCADE"), primary_key=True)
+    status = Column(String(20), nullable=False, default="pending")
+    reason = Column(String(500), nullable=True)
+    reviewer_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+
+
+class JourneyEvent(Base):
+    __tablename__ = "journey_events"
+    id = Column(String(80), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    candidate_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
+    purpose = Column(String(24), nullable=True)
+    priority = Column(Integer, nullable=False, default=1)
+    action = Column(String(40), nullable=False)
+    details = Column(JSON, nullable=False, default=dict)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    __table_args__ = (Index("ix_journey_event_scope", "user_id", "purpose", "candidate_id", "created_at"),)
+
+
+class JourneyConnection(Base):
+    __tablename__ = "journey_connections"
+    id = Column(Integer, primary_key=True)
+    first_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    second_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    requester_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    purpose = Column(String(24), nullable=False)
+    discovery_purpose = Column(String(24), nullable=False)
+    priority = Column(Integer, nullable=False, default=1)
+    status = Column(String(20), nullable=False, default="pending")
+    super_like = Column(Boolean, nullable=False, default=False)
+    opening_message_sent = Column(Boolean, nullable=False, default=False)
+    request_key = Column(String(80), nullable=False, unique=True)
+    chat_id = Column(Integer, ForeignKey("chats.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    __table_args__ = (UniqueConstraint("first_id", "second_id", "purpose", name="uq_journey_connection_scope"),)
+
+
+class JourneyEntitlement(Base):
+    __tablename__ = "journey_entitlements"
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    expires_at = Column(DateTime, nullable=False)
+    provider_reference = Column(String(120), nullable=False)
+
+
 class BoardGame(Base):
     __tablename__ = "board_games"
     id = Column(Integer, primary_key=True)

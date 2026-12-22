@@ -1,5 +1,7 @@
 """Reject heavyweight model packages in the cloud-only build."""
 from importlib.metadata import distributions
+import json
+from pathlib import Path
 import sys
 
 names = {d.metadata['Name'].lower().replace('_', '-') for d in distributions()}
@@ -15,3 +17,6 @@ import sklearn
 assert scipy.linalg.norm(np.ones(3)) > 0
 assert 'torch' not in sys.modules and 'sentence_transformers' not in sys.modules
 print('Cloud-only package guard and numerical imports passed')
+catalog = json.loads((Path(__file__).resolve().parents[1] / 'app/resources/journey-catalog.json').read_text(encoding='utf-8'))
+assert len(catalog['purposes']) == 12 and catalog['steps'], 'Journey catalog is missing from the backend build'
+print('Journey runtime catalog packaged')

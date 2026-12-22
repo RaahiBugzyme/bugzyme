@@ -5,3 +5,8 @@ __pycache__/
 bugzyme.db
 .DS_Store
 storage/attachments/
+
+# Generated frontend and private local test artifacts
+node_modules/
+dist/
+test-results/

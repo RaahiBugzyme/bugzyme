@@ -323,7 +323,22 @@ def ensure_auth_schema(connection):
 async def lifespan(_: FastAPI):
     """Application startup must never create or mutate database schema."""
     logger.info("Schema is managed by Alembic; application startup performs no DDL")
-    yield
+    async def reminder_loop():
+        from .journey_service import inactivity_reminders
+        while True:
+            try:
+                await run_in_threadpool(inactivity_reminders)
+            except Exception:
+                logger.exception("Inactivity reminder maintenance failed")
+            await asyncio.sleep(86400)
+    task = asyncio.create_task(reminder_loop()) if os.getenv("RAAHI_TEST_MODE") != "1" else None
+    try:
+        yield
+    finally:
+        if task:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
 
 
 app = FastAPI(
@@ -343,10 +358,17 @@ def public_profile_photo(filename: str, db: Session = Depends(get_db)):
     ).first()
     if not photo:
         raise HTTPException(404, "Profile photo not found")
+    owner_id = db.query(models.UserProfile.user_id).filter_by(id=photo.profile_id).scalar()
+    journey = db.get(models.JourneyState, owner_id) if owner_id else None
+    if journey:
+        from .journey_service import readiness
+        review = db.get(models.JourneyPhotoReview, photo.id)
+        if not review or review.status != "approved" or not journey.published or readiness(db, journey):
+            raise HTTPException(404, "Profile photo unavailable")
     asset = db.get(models.ProfilePhotoAsset, photo.id)
     if asset:
         return Response(content=asset.content, media_type=asset.mime_type,
-                        headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff"})
+                        headers={"Cache-Control": "private, no-store" if journey else "public, max-age=3600", "X-Content-Type-Options": "nosniff"})
     from fastapi.responses import FileResponse
     local_path = (UPLOAD_PROFILES_DIR / filename).resolve()
     if local_path.parent != UPLOAD_PROFILES_DIR or not local_path.is_file():
@@ -454,7 +476,7 @@ def member_chat(db: Session, chat_id: int, user_id: int):
     return None
 
 
-def active_chat_for_interaction(db: Session, chat_id: int, user_id: int):
+def active_chat_for_interaction(db: Session, chat_id: int, user_id: int, lock=False, allow_opening=False):
     """Return a chat only while its dating match is active and unblocked.
 
     Historical chat reads remain member-authorized through ``member_chat``;
@@ -464,6 +486,8 @@ def active_chat_for_interaction(db: Session, chat_id: int, user_id: int):
     if not chat:
         return None
     partner_id = other_user(chat, user_id)
+    if lock:
+        db.query(models.User).filter(models.User.id.in_([user_id, partner_id])).order_by(models.User.id).with_for_update().all()
     match = db.query(models.Match.id).filter(
         models.Match.chat_id == chat.id,
         models.Match.user1_id == min(user_id, partner_id),
@@ -471,7 +495,9 @@ def active_chat_for_interaction(db: Session, chat_id: int, user_id: int):
         models.Match.is_active.is_(True),
     ).first()
     if not match:
-        return None
+        from .journey_service import opening_connection
+        if not allow_opening or not opening_connection(db, chat_id, user_id):
+            return None
     blocked = db.query(models.UserBlock.id).filter(or_(
         and_(models.UserBlock.blocker_id == user_id, models.UserBlock.blocked_id == partner_id),
         and_(models.UserBlock.blocker_id == partner_id, models.UserBlock.blocked_id == user_id),
@@ -482,6 +508,9 @@ def active_chat_for_interaction(db: Session, chat_id: int, user_id: int):
         models.UserProfile.user_id.in_([user_id, partner_id])
     ).all()
     if len(profiles) != 2 or any(not _is_discoverable_profile(profile) for profile in profiles):
+        return None
+    from .journey_service import chat_allowed
+    if not chat_allowed(db, chat_id, user_id, allow_opening=allow_opening):
         return None
     return chat
 
@@ -514,7 +543,7 @@ def get_partners(db: Session, user_id: int):
     return {
         chat.id: other_user(chat, user_id)
         for chat in chats
-        if active_chat_for_interaction(db, chat.id, user_id)
+        if active_chat_for_interaction(db, chat.id, user_id, allow_opening=True)
     }
 # ============================================================
 # MESSAGE SAVE
@@ -527,7 +556,7 @@ def save_message(
     content: str,
     reply_to_id: int | None = None
 ):
-    chat = active_chat_for_interaction(db, chat_id, sender_id)
+    chat = active_chat_for_interaction(db, chat_id, sender_id, lock=True, allow_opening=True)
 
     if not chat:
         return None
@@ -555,6 +584,13 @@ def save_message(
     )
 
     db.add(message)
+    from .journey_service import touch, chat_allowed, opening_connection
+    if not chat_allowed(db, chat_id, sender_id):
+        opening = opening_connection(db, chat_id, sender_id)
+        if not opening:
+            return None
+        opening.opening_message_sent = True
+    touch(db, sender_id)
     db.commit()
     db.refresh(message)
 
@@ -609,7 +645,8 @@ def save_voice_message(
     chat = active_chat_for_interaction(
         db,
         chat_id,
-        sender_id
+        sender_id,
+        lock=True,
     )
 
     if not chat:
@@ -676,7 +713,7 @@ def save_attachment_message(
     size_bytes: int,
     message_type: str,
 ):
-    chat = active_chat_for_interaction(db, chat_id, sender_id)
+    chat = active_chat_for_interaction(db, chat_id, sender_id, lock=True)
     if not chat:
         return None
 
@@ -752,7 +789,8 @@ def soft_delete_message(
     chat = active_chat_for_interaction(
         db,
         message.chat_id,
-        user_id
+        user_id,
+        lock=True,
     )
 
     if not chat:
@@ -793,7 +831,7 @@ def toggle_message_reaction(
     if reaction not in ALLOWED_MESSAGE_REACTIONS:
         return None
 
-    chat = active_chat_for_interaction(db, chat_id, user_id)
+    chat = active_chat_for_interaction(db, chat_id, user_id, lock=True)
     if not chat:
         return None
 
@@ -941,7 +979,8 @@ def mark_read(
     chat = active_chat_for_interaction(
         db,
         chat_id,
-        user_id
+        user_id,
+        lock=True,
     )
 
     if not chat:
@@ -2602,8 +2641,12 @@ def confirm_password_reset_link(payload: schemas.PasswordResetConfirmLinkRequest
 def me(
     current_user: models.User = Depends(
         get_current_user
-    )
+    ),
+    db: Session = Depends(get_db),
 ):
+    from .journey_service import touch
+    touch(db, current_user.id)
+    db.commit()
     return current_user
 
 
@@ -2960,7 +3003,8 @@ def list_chats(
         other_user(chat, my_id)
         for chat in chats
     }
-    visible_partners = set(get_partners(db, my_id).values())
+    active_chats = get_partners(db, my_id)
+    visible_partners = set(active_chats.values())
 
     users = {
         user.id: user
@@ -2995,6 +3039,7 @@ def list_chats(
         result.append(
             schemas.ChatSummary(
                 chat_id=chat.id,
+                can_message=chat.id in active_chats,
                 user=schemas.UserPublic(
                     id=partner.id,
                     username=partner.username,
@@ -4187,6 +4232,8 @@ def _require_verified_profile(db: Session, user_id: int) -> models.UserProfile:
     Discovery now only requires the profile to exist and belong to an adult.
     Face/ID verification is surfaced as a trust badge, not a hard access gate.
     """
+    from .journey_service import participant
+    participant(db, user_id)
     profile = db.query(models.UserProfile).filter(
         models.UserProfile.user_id == user_id
     ).first()
@@ -4509,43 +4556,7 @@ def get_public_profile(
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    """Return a minimal profile only when both users may discover each other."""
-    requester_profile = _require_verified_profile(db, current_user.id)
-    profile = db.query(models.UserProfile).filter(
-        models.UserProfile.user_id == user_id
-    ).first()
-
-    if (
-        user_id == current_user.id
-        or not _is_discoverable_profile(profile)
-        or _has_block_between(db, current_user.id, user_id)
-        or not _profiles_match_preferences(requester_profile, profile)
-    ):
-        # Use one response for absent, ineligible, preference-mismatched, and
-        # blocked profiles so callers cannot enumerate hidden accounts.
-        raise HTTPException(404, "User profile not found")
-
-    user = db.get(models.User, user_id)
-    if not user:
-        raise HTTPException(404, "User profile not found")
-
-    photos = [p.photo_url for p in (profile.photos or [])]
-
-    return schemas.PublicProfileResponse(
-        user_id=profile.user_id,
-        username=user.username,
-        full_name=user.full_name,
-        age=_profile_age(profile),
-        city=profile.city,
-        era=profile.era,
-        vibe_tag=profile.vibe_tag,
-        bio=user.bio,
-        profession=profile.profession,
-        education=profile.education,
-        relationship_intentions=profile.relationship_intentions,
-        interests=profile.interests or [],
-        photos=photos,
-    )
+    raise HTTPException(409, {"message": "Use purpose-specific discovery and profiles", "route": "/discover"})
 
 
 # ============================================================
@@ -5146,7 +5157,12 @@ async def _submit_verification_request(
         raise HTTPException(404, "Dating profile not found. Complete your profile first.")
 
     is_face = verification_type == "face"
-    if (profile.is_face_verified if is_face else profile.is_id_verified):
+    already_approved = profile.is_face_verified if is_face else profile.is_id_verified
+    if verification_type == "id_govt":
+        government = db.query(models.UserVerification).filter_by(user_id=current_user.id, verification_type="id_govt", status="passed").order_by(models.UserVerification.reviewed_at.desc()).first()
+        review = _verification_details(government).get("review", {}) if government else {}
+        already_approved = review.get("decision") == "approve" and review.get("date_of_birth") == profile.date_of_birth.isoformat()
+    if already_approved:
         raise HTTPException(409, "This verification type is already approved")
 
     related_types = {"face"} if is_face else VERIFICATION_ID_TYPES
@@ -5160,6 +5176,7 @@ async def _submit_verification_request(
 
     content, media_type = await _read_verification_upload(file, verification_type)
     evidence_key = verification_storage.save_evidence(content)
+    db.add(models.VerificationEvidenceAsset(evidence_key=evidence_key, user_id=current_user.id, encrypted_content=verification_storage.evidence_path(evidence_key).read_bytes()))
     verification = models.UserVerification(
         user_id=current_user.id,
         verification_type=verification_type,
@@ -5506,6 +5523,7 @@ def decide_verification(
         "reason": decision.reason,
         "decided_at": now.isoformat(),
         "evidence_sha256": details.get("sha256"),
+        "date_of_birth": profile.date_of_birth.isoformat() if record.verification_type == "id_govt" else None,
     }
     _save_verification_details(record, details)
     db.flush()
@@ -5539,6 +5557,8 @@ def create_swipe(
     """Record a swipe action (like, pass, superlike) and evaluate match."""
     # Only profiles approved by the trusted verification path may interact.
     profile = _require_verified_profile(db, current_user.id)
+    if db.get(models.JourneyState, current_user.id):
+        raise HTTPException(409, "Use a purpose-specific connection request. Messaging requires mutual acceptance")
 
     # Prevent self-swiping
     if swipe.target_user_id == current_user.id:
@@ -5689,9 +5709,9 @@ def create_swipe(
                 "full_name": target_user.full_name,
                 "bio": target_user.bio
             },
-            "compatibility_score": match.compatibility_score,
+            "compatibility_score": None,
             "compatibility_score_status": "legacy_placeholder",
-            "profile_alignment": _profile_alignment_payload(match),
+            "profile_alignment": None,
         }
     else:
         result["is_match"] = False
@@ -5713,6 +5733,8 @@ def block_user(
     db: Session = Depends(get_db)
 ):
     """Block a user."""
+    # Serialize messaging and consent changes using the same canonical pair locks.
+    db.query(models.User).filter(models.User.id.in_([current_user.id, block.blocked_id])).order_by(models.User.id).with_for_update().all()
     # Prevent self-blocking
     if block.blocked_id == current_user.id:
         raise HTTPException(400, "Cannot block yourself")
@@ -5755,6 +5777,9 @@ def block_user(
     if chat:
         invalidate_chat_ai_notifications(db, chat.id)
 
+    from .journey_service import add_event
+    db.query(models.JourneyConnection).filter(models.JourneyConnection.first_id == min(current_user.id, block.blocked_id), models.JourneyConnection.second_id == max(current_user.id, block.blocked_id)).update({"status": "revoked"}, synchronize_session=False)
+    add_event(db, current_user.id, "BLOCK", candidate_id=block.blocked_id)
     # Remove existing swipes in both directions
     db.query(models.Swipe).filter(
         models.Swipe.user_id == current_user.id,
@@ -5833,6 +5858,7 @@ def unblock_user(
         raise HTTPException(404, "Block not found")
 
     db.delete(block)
+    db.query(models.JourneyEvent).filter_by(user_id=current_user.id, candidate_id=blocked_id, action="BLOCK").delete(synchronize_session=False)
     db.commit()
 
     return {"unblocked": True}
@@ -5947,7 +5973,6 @@ def list_matches(
     Only matches where the current user is a participant are returned.
     Inactive matches (unmatched or blocked) are excluded.
     """
-    _require_verified_profile(db, current_user.id)
     rows = db.query(models.Match).filter(
         or_(
             models.Match.user1_id == current_user.id,
@@ -5987,9 +6012,9 @@ def list_matches(
                 "photo_url": other_photos[0] if other_photos else None,
                 "photos": other_photos,
             },
-            "compatibility_score": match.compatibility_score,
+            "compatibility_score": None,
             "compatibility_score_status": "legacy_placeholder",
-            "profile_alignment": _profile_alignment_payload(match),
+            "profile_alignment": None,
             "created_at": match.created_at,
             "age": _profile_age(other_profile) if other_profile else None,
             "city": other_profile.city if other_profile else None,
@@ -6021,7 +6046,6 @@ def get_match(
     db: Session = Depends(get_db)
 ):
     """Get a single match by ID, only if the current user is a participant."""
-    _require_verified_profile(db, current_user.id)
     match = db.get(models.Match, match_id)
     if not match:
         raise HTTPException(404, "Match not found")
@@ -6059,9 +6083,9 @@ def get_match(
             "photo_url": other_photos[0] if other_photos else None,
             "photos": other_photos,
         },
-        "compatibility_score": match.compatibility_score,
+        "compatibility_score": None,
         "compatibility_score_status": "legacy_placeholder",
-        "profile_alignment": _profile_alignment_payload(match),
+        "profile_alignment": None,
         "created_at": match.created_at,
         "age": _profile_age(other_profile) if other_profile else None,
         "city": other_profile.city if other_profile else None,
@@ -6107,6 +6131,7 @@ def unmatch(
     match.is_active = False
     match.unmatched_at = utcnow()
     match.unmatch_reason = "user_unmatched"
+    db.query(models.JourneyConnection).filter_by(chat_id=match.chat_id).update({"status": "revoked"}, synchronize_session=False)
     invalidate_chat_ai_notifications(db, match.chat_id)
     db.commit()
 
@@ -6177,75 +6202,7 @@ def get_feed(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ):
-    """Get a page of eligible candidate profiles.
-
-    Pagination is deterministic: candidates are ordered by a stable composite
-    key (compatibility score desc, then user_id asc) so that successive pages
-    do not repeat or skip profiles. The response envelope includes the page
-    metadata callers need to render infinite-scroll or pager UI.
-    """
-    # Only a profile approved by the trusted verification path may discover.
-    profile = _require_verified_profile(db, current_user.id)
-
-    # One profile per user is guaranteed by uq_user_profile. NOT EXISTS avoids
-    # multiplying rows through block/swipe joins and keeps exclusions in SQL.
-    eligibility_filters = _feed_eligibility_filters(profile, date.today())
-    from .member_features import preference_filters
-    eligibility_filters.extend(preference_filters(db, current_user.id))
-    no_block = ~_feed_block_exists(db, current_user.id)
-    eligible_candidate_ids = db.query(models.User.id).join(
-        models.UserProfile,
-        models.User.id == models.UserProfile.user_id
-    ).filter(
-        models.User.id != current_user.id,
-        *eligibility_filters,
-        no_block,
-    ).subquery()
-
-    already_swiped = db.query(models.Swipe.id).filter(
-        models.Swipe.user_id == current_user.id,
-        models.Swipe.target_user_id == models.User.id,
-    ).exists()
-    required_profiles = db.query(models.User, models.UserProfile).join(
-        models.UserProfile,
-        models.User.id == models.UserProfile.user_id,
-    ).filter(
-        models.User.id != current_user.id,
-        *eligibility_filters,
-        no_block,
-        ~already_swiped,
-    ).options(
-        load_only(models.User.id, models.User.username, models.User.full_name, models.User.bio),
-        load_only(
-            models.UserProfile.user_id, models.UserProfile.date_of_birth,
-            models.UserProfile.gender, models.UserProfile.sexual_orientation,
-            models.UserProfile.sexual_orientation_consent, models.UserProfile.city,
-            models.UserProfile.era, models.UserProfile.vibe_tag,
-            models.UserProfile.target_gender_preference, models.UserProfile.match_era_preference,
-            models.UserProfile.is_face_verified, models.UserProfile.is_id_verified,
-            models.UserProfile.verification_status,
-            models.UserProfile.behavioral_personalization_enabled,
-            models.UserProfile.profession, models.UserProfile.education,
-            models.UserProfile.relationship_intentions, models.UserProfile.interests,
-        ),
-        selectinload(models.UserProfile.photos),
-    )
-    eligible_profiles = required_profiles.all()
-
-    try:
-        return dating_ml_adapter.rank_feed(
-            db,
-            authenticated_user=current_user,
-            user_profile=profile,
-            eligible_rows=eligible_profiles,
-            swiped_ids=set(),  # Exclusion has already occurred in SQL.
-            limit=limit,
-            offset=offset,
-            eligible_candidate_ids=eligible_candidate_ids,
-        )
-    except Exception as exc:
-        logger.exception("Dating ML feed ranking failed")
-        raise HTTPException(status_code=503, detail="Matching service is temporarily unavailable") from exc
+    raise HTTPException(409, {"message": "Use purpose-specific discovery and profiles", "route": "/discover"})
 
 
 @app.get(
@@ -6266,144 +6223,7 @@ def search_profiles(
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Search discoverable profiles with multi-attribute filtering and shared-interest relevance ranking."""
-    requester_profile = _require_verified_profile(db, current_user.id)
-    today = date.today()
-
-    eligibility_filters = _feed_eligibility_filters(requester_profile, today)
-    from .member_features import preference_filters
-    eligibility_filters.extend(preference_filters(db, current_user.id))
-    no_block = ~_feed_block_exists(db, current_user.id)
-
-    query = db.query(models.User, models.UserProfile).join(
-        models.UserProfile,
-        models.User.id == models.UserProfile.user_id,
-    ).filter(
-        models.User.id != current_user.id,
-        *eligibility_filters,
-        no_block,
-    )
-
-    if city and city.strip():
-        query = query.filter(func.lower(models.UserProfile.city).contains(city.strip().lower()))
-
-    if profession and profession.strip():
-        query = query.filter(func.lower(models.UserProfile.profession).contains(profession.strip().lower()))
-
-    if relationship_intentions and relationship_intentions.strip():
-        query = query.filter(models.UserProfile.relationship_intentions == relationship_intentions.strip())
-
-    if era and era.strip():
-        query = query.filter(models.UserProfile.era == era.strip())
-
-    if min_age is not None:
-        try:
-            max_birthdate = date(today.year - min_age, today.month, today.day)
-        except ValueError:
-            max_birthdate = date(today.year - min_age, 2, 28)
-        query = query.filter(models.UserProfile.date_of_birth <= max_birthdate)
-
-    if max_age is not None:
-        try:
-            min_birthdate = date(today.year - max_age - 1, today.month, today.day)
-        except ValueError:
-            min_birthdate = date(today.year - max_age - 1, 2, 28)
-        query = query.filter(models.UserProfile.date_of_birth > min_birthdate)
-
-    query = query.options(
-        load_only(models.User.id, models.User.username, models.User.full_name, models.User.bio),
-        load_only(
-            models.UserProfile.user_id, models.UserProfile.date_of_birth,
-            models.UserProfile.gender, models.UserProfile.city,
-            models.UserProfile.era, models.UserProfile.vibe_tag,
-            models.UserProfile.is_face_verified, models.UserProfile.is_id_verified,
-            models.UserProfile.verification_status,
-            models.UserProfile.profession, models.UserProfile.education,
-            models.UserProfile.relationship_intentions, models.UserProfile.interests,
-        ),
-        selectinload(models.UserProfile.photos),
-    )
-
-    all_rows = query.all()
-
-    target_interests = set()
-    for item in interests:
-        for piece in item.split(","):
-            p = piece.strip().lower()
-            if p:
-                target_interests.add(p)
-
-    user_interests = set(str(i).strip().lower() for i in (requester_profile.interests or []) if str(i).strip())
-    q_clean = q.strip().lower() if q and q.strip() else None
-
-    scored_candidates = []
-    for user, profile in all_rows:
-        cand_interests_list = [str(i).strip() for i in (profile.interests or []) if str(i).strip()]
-        cand_interests_lower = {i.lower() for i in cand_interests_list}
-
-        if target_interests and not target_interests.intersection(cand_interests_lower):
-            continue
-
-        text_corpus = f"{user.full_name or ''} {user.username or ''} {user.bio or ''} {profile.profession or ''} {profile.city or ''} {' '.join(cand_interests_list)}".lower()
-        if q_clean and q_clean not in text_corpus:
-            continue
-
-        shared_interests_matched = [i for i in cand_interests_list if i.lower() in user_interests]
-        shared_count = len(shared_interests_matched)
-
-        score = float(shared_count * 15.0)
-        if q_clean:
-            name_str = f"{user.full_name or ''} {user.username or ''}".lower()
-            if q_clean in name_str:
-                score += 30.0
-            if profile.profession and q_clean in profile.profession.lower():
-                score += 20.0
-            if profile.city and q_clean in profile.city.lower():
-                score += 15.0
-            if any(q_clean in i.lower() for i in cand_interests_list):
-                score += 15.0
-
-        if profile.era and requester_profile.era and profile.era == requester_profile.era:
-            score += 10.0
-
-        photo_urls = [p.photo_url for p in (profile.photos or [])]
-        primary_photo = photo_urls[0] if photo_urls else None
-
-        candidate_resp = schemas.SearchCandidateResponse(
-            user_id=user.id,
-            username=user.username,
-            full_name=user.full_name,
-            age=_profile_age(profile),
-            city=profile.city,
-            era=profile.era,
-            vibe_tag=profile.vibe_tag,
-            bio=user.bio,
-            profession=profile.profession,
-            education=profile.education,
-            relationship_intentions=profile.relationship_intentions,
-            interests=cand_interests_list,
-            photos=photo_urls,
-            photo_url=primary_photo,
-            is_verified=True,
-            shared_interests=shared_interests_matched,
-            shared_interests_count=shared_count,
-            relevance_score=round(score, 1),
-        )
-        scored_candidates.append(candidate_resp)
-
-    scored_candidates.sort(key=lambda c: (-c.relevance_score, c.user_id))
-
-    total = len(scored_candidates)
-    paginated = scored_candidates[offset : offset + limit]
-    has_more = (offset + limit) < total
-
-    return schemas.SearchListResponse(
-        results=paginated,
-        total=total,
-        limit=limit,
-        offset=offset,
-        has_more=has_more,
-    )
+    raise HTTPException(409, {"message": "Use purpose-specific discovery and profiles", "route": "/discover"})
 
 
 @app.get("/api/v1/auth/capabilities")
@@ -6477,3 +6297,5 @@ def verify_email_login_otp(payload: schemas.EmailOtpLoginRequest, db: Session = 
 
 from .member_features import router as member_features_router
 app.include_router(member_features_router(get_current_user, active_chat_for_interaction, other_user, _require_verified_profile))
+from .journey_api import router as journey_router
+app.include_router(journey_router(get_current_user, require_verification_reviewer, SECRET_KEY, manager))

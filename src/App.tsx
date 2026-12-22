@@ -2,13 +2,12 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import LandingPage from './pages/LandingPage'
 import { IntegrationLayout } from './components/IntegrationLayout'
-import { ProfilePage } from './pages/ProfilePage'
-import { DiscoverPage, DiscoverProfilePage, DemoMatchPage } from './pages/DiscoverPages'
-import { ConversationPage, ConversationsPage, MatchDetailPage, MatchesPage } from './pages/MatchesPages'
+import { JourneyPage, JourneyProfilePage, JourneyDiscoveryPage, JourneyDetailPage, JourneyConnectionsPage } from './pages/JourneyPages'
+import { JourneyReviewPage } from './pages/JourneyReviewPage'
+import { ConversationPage, ConversationsPage, MatchDetailPage } from './pages/MatchesPages'
 import { SettingsPage } from './pages/SettingsPage'
 import { PrivacySafetyPage } from './pages/PrivacySafetyPage'
 import { HelpSupportPage } from './pages/HelpSupportPage'
-import { DiscoverRouteProvider } from './state/DiscoverContext'
 import { ThemeProvider } from './state/ThemeContext'
 import { AuthProvider } from './state/AuthContext'
 import { RequireAuth } from './components/RequireAuth'
@@ -18,7 +17,7 @@ import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { DatingProfileProvider } from './state/DatingProfileContext'
 import VerificationPage from './pages/VerificationPage'
-import { PreferencesPage, CommunityPage } from './components/MemberFeatures'
+import { CommunityPage } from './components/MemberFeatures'
 
 const OnboardingPage = lazy(() => import('./pages/OnboardingPage'))
 
@@ -38,21 +37,21 @@ export default function App() {
           <Route path="/verification" element={<RequireAuth><VerificationPage /></RequireAuth>} />
           <Route path="/onboarding" element={<RequireAuth><Navigate to="/onboarding/era" replace /></RequireAuth>} />
           <Route path="/onboarding/:step" element={<RequireAuth><Suspense fallback={null}><OnboardingPage /></Suspense></RequireAuth>} />
+          <Route path="/setup/:step" element={<RequireAuth><JourneyPage /></RequireAuth>} />
           <Route element={<RequireAuth><IntegrationLayout /></RequireAuth>}>
-            <Route element={<DiscoverRouteProvider />}>
-              <Route path="/discover" element={<DiscoverPage />} />
-              <Route path="/discover/:profileId" element={<DiscoverProfilePage />} />
-              <Route path="/matches/:profileId" element={<DemoMatchPage />} />
-            </Route>
-            <Route path="/matches" element={<MatchesPage />} />
+            <Route path="/discover" element={<JourneyDiscoveryPage />} />
+            <Route path="/discover/:profileId" element={<JourneyDetailPage />} />
+            <Route path="/matches/:profileId" element={<Navigate to="/matches" replace />} />
+            <Route path="/matches" element={<JourneyConnectionsPage />} />
             <Route path="/matches/:matchId/details" element={<MatchDetailPage />} />
             <Route path="/conversations" element={<ConversationsPage />} />
             <Route path="/conversations/:conversationId" element={<ConversationPage />} />
-            <Route path="/profile" element={<ProfilePage />} />
-            <Route path="/profile/create" element={<ProfilePage />} />
-            <Route path="/profile/edit" element={<ProfilePage />} />
+            <Route path="/profile" element={<JourneyProfilePage />} />
+            <Route path="/review" element={<JourneyReviewPage />} />
+            <Route path="/profile/create" element={<Navigate to="/setup/resume" replace />} />
+            <Route path="/profile/edit" element={<Navigate to="/setup/identity" replace />} />
             <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/preferences" element={<PreferencesPage />} />
+            <Route path="/preferences" element={<Navigate to="/setup/preferences" replace />} />
             <Route path="/community" element={<CommunityPage />} />
             <Route path="/privacy" element={<PrivacySafetyPage />} />
             <Route path="/help" element={<HelpSupportPage />} />

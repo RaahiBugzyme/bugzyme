@@ -28,7 +28,7 @@ describe('Onboarding Steps 1 and 2 List Layout Alignment', () => {
     assert.match(onboardingCss, /match-era-bounce/, 'must use match-era-bounce animation')
   })
 
-  it('OnboardingPage.tsx renders Step 1 and Step 2 using Step 3 row layout components', () => {
+  it('era selection retains accessible radio cards', () => {
     // Step 1 check
     assert.ok(onboardingPageTsx.includes('role="radiogroup" aria-label="Pick your era"'), 'Step 1 must have accessible radiogroup')
     assert.ok(onboardingPageTsx.includes('match-emoji-wrap-v3'), 'Step 1 and 2 must use match-emoji-wrap-v3')
@@ -37,12 +37,12 @@ describe('Onboarding Steps 1 and 2 List Layout Alignment', () => {
     assert.ok(onboardingPageTsx.includes('match-desc-v3'), 'Step 1 and 2 must use match-desc-v3')
     assert.ok(onboardingPageTsx.includes('match-radio-v3'), 'Step 1 and 2 must use match-radio-v3')
     assert.ok(onboardingPageTsx.includes('role="radio"'), 'Step 1 and 2 buttons must have role radio')
-    assert.ok(onboardingPageTsx.includes('aria-checked={selectedEra === id}'), 'Step 1 buttons must have aria-checked')
-    assert.ok(onboardingPageTsx.includes('aria-checked={draft.vibe === vibe.name}'), 'Step 2 buttons must have aria-checked')
+    assert.ok(onboardingPageTsx.includes('aria-checked={selected === id}'), 'Step 1 buttons must have aria-checked')
   })
 
-  it('preserves Step 3 and Step 4 without modification', () => {
-    assert.ok(onboardingPageTsx.includes('className="match-grid-v3" role="radiogroup"'), 'Step 3 match-grid-v3 must be intact')
-    assert.ok(onboardingPageTsx.includes('className="onboarding-profile-form"'), 'Step 4 onboarding-profile-form must be intact')
+  it('theme selection persists to the server before starting the journey', () => {
+    assert.ok(onboardingPageTsx.includes("await patchJourney(revision, 'welcome', { theme: selected })"))
+    assert.ok(onboardingPageTsx.includes("navigate('/setup/welcome')"))
+    assert.ok(!onboardingPageTsx.includes('match_era_preference'))
   })
 })

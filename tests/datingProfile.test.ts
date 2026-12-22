@@ -84,8 +84,8 @@ test('registration uses the existing backend account creation contract', async (
 })
 
 test('authenticated users without a profile resume onboarding; complete profile can enter with pending verification', () => {
-  assert.equal(postAuthenticationDestination(null), '/onboarding/era')
-  assert.equal(postAuthenticationDestination(profile), '/discover')
+  assert.equal(postAuthenticationDestination(null), '/setup/resume')
+  assert.equal(postAuthenticationDestination(profile), '/setup/resume')
 })
 
 test('updateDatingProfile persists extended dating fields to PUT /api/v1/profile/me', async () => {

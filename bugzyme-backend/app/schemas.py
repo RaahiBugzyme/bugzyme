@@ -285,6 +285,7 @@ class MessageDelete(BaseModel):
 
 class ChatSummary(BaseModel):
     chat_id: int
+    can_message: bool = False
     user: UserPublic
     last_message: MessageResponse | None = None
     unread_count: int = 0
@@ -547,7 +548,7 @@ class MatchDetail(BaseModel):
     id: int
     chat_id: int
     matched_user: MatchedUserSummary
-    compatibility_score: int = Field(description="Legacy placeholder value; consult compatibility_score_status.")
+    compatibility_score: int | None = Field(default=None, description="Legacy field; no score is displayed by the journey.")
     compatibility_score_status: Literal["legacy_placeholder"]
     profile_alignment: ProfileAlignmentResponse | None = None
 
@@ -605,7 +606,7 @@ class MatchListItem(BaseModel):
     id: int
     chat_id: int
     matched_user: MatchListUser
-    compatibility_score: int = Field(description="Legacy placeholder value; consult compatibility_score_status.")
+    compatibility_score: int | None = Field(default=None, description="Legacy field; no score is displayed by the journey.")
     compatibility_score_status: Literal["legacy_placeholder"]
     profile_alignment: ProfileAlignmentResponse | None = None
     created_at: datetime

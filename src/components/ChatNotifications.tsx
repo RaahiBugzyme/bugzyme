@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { fetchChats, fetchMatches, type ChatSummary, type MatchItem } from '../api/chat'
-import { getAuthToken, webSocketUrl } from '../api/client'
+import { apiRequest, getAuthToken, webSocketUrl } from '../api/client'
+import type { Connection } from '../api/journey'
 import { useAuth } from '../state/AuthContext'
 import { messagePreview } from '../api/chatState'
 import { celebrateMatch } from './MatchFlowers'
@@ -20,6 +21,8 @@ export function ChatNotifications() {
   const [open, setOpen] = useState(false)
   const [chats, setChats] = useState<ChatSummary[]>([])
   const [matches, setMatches] = useState<MatchItem[]>([])
+  const [requests, setRequests] = useState<Connection[]>([])
+  const [reminders, setReminders] = useState<Array<{ id: string; message: string }>>([])
   const [toast, setToast] = useState<{ text: string; chatId: number } | null>(null)
   const [error, setError] = useState('')
   const [refreshVersion, setRefreshVersion] = useState(0)
@@ -57,7 +60,7 @@ export function ChatNotifications() {
       if (!alive || busy) return
       busy = true
       try {
-        const [nextChats, nextMatches] = await Promise.all([fetchChats(), fetchMatches()])
+        const [nextChats, nextMatches, journeyNotifications] = await Promise.all([fetchChats(), fetchMatches().catch(error => { if (error?.status === 403) return { matches: [] }; throw error }), apiRequest<{ requests: Connection[]; reminders: Array<{ id: string; message: string }> }>('/api/v1/journey/notifications')])
         if (!alive) return
         for (const chat of nextChats) {
           const message = chat.last_message
@@ -77,7 +80,7 @@ export function ChatNotifications() {
           seenMatches.add(match.id)
         }
         initialized = true
-        setChats(nextChats); setMatches(nextMatches.matches); setError('')
+        setChats(nextChats); setMatches(nextMatches.matches); setRequests(journeyNotifications.requests); setReminders(journeyNotifications.reminders); setError('')
         window.dispatchEvent(new CustomEvent('raahi:chats-updated', { detail: nextChats }))
       } catch {
         if (alive) setError('Notifications could not be refreshed. Please try again.')
@@ -91,7 +94,7 @@ export function ChatNotifications() {
       socket.onmessage = event => {
         let payload: { type?: string }
         try { payload = JSON.parse(String(event.data)) } catch { return }
-        if (['message', 'voice_message', 'message_read', 'match_created', 'match_unmatched', 'user_blocked', 'chat_deleted'].includes(payload.type || '')) {
+        if (['connection_request', 'message', 'voice_message', 'message_read', 'match_created', 'match_unmatched', 'user_blocked', 'chat_deleted'].includes(payload.type || '')) {
           void refresh()
         }
       }
@@ -117,7 +120,7 @@ export function ChatNotifications() {
   }, [user?.id, refreshVersion])
 
   const unread = chats.filter(chat => chat.unread_count > 0)
-  const unreadCount = unread.reduce((total, chat) => total + chat.unread_count, 0)
+  const unreadCount = unread.reduce((total, chat) => total + chat.unread_count, 0) + requests.length + reminders.length
   return <>
     <button className="chat-notification-toggle" type="button" onClick={() => setOpen(value => !value)}
       aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread messages` : ''}`}
@@ -131,6 +134,8 @@ export function ChatNotifications() {
     {open && <section id="chat-notification-inbox" className="chat-notification-inbox" aria-label="Notifications">
       <header><strong>Notifications</strong><button type="button" onClick={() => setOpen(false)} aria-label="Close notifications">×</button></header>
       {error && <p role="alert">{error} <button type="button" onClick={() => setRefreshVersion(value => value + 1)}>Retry</button></p>}
+      {requests.map(request => <Link key={`request-${request.id}`} to="/matches"><strong>{request.name} sent a connection request</strong><span>Review and choose whether to accept</span></Link>)}
+      {reminders.map(reminder => <Link key={reminder.id} to="/setup/resume"><span>{reminder.message}</span></Link>)}
       {unread.map(chat => <Link key={chat.chat_id} to={`/conversations/${chat.chat_id}`}>
         <strong>{chat.user.full_name || chat.user.username} · {chat.unread_count} unread</strong>
         <span>{messagePreview(chat.last_message)}</span>
@@ -138,7 +143,7 @@ export function ChatNotifications() {
       {matches.slice(0, 10).map(match => <Link key={`match-${match.id}`} to={`/conversations/${match.chat_id}`}>
         <strong>Matched with {match.matched_user.full_name || match.matched_user.username}</strong><span>Open conversation</span>
       </Link>)}
-      {!error && unread.length === 0 && matches.length === 0 && <p>No notifications yet.</p>}
+      {!error && unread.length === 0 && matches.length === 0 && requests.length === 0 && reminders.length === 0 && <p>No notifications yet.</p>}
     </section>}
   </>
 }

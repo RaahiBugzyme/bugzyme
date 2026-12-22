@@ -16,14 +16,13 @@ export function isVerificationApproved(profile: DatingProfile | null, status: Ve
 }
 
 export function postAuthenticationDestination(
-  profile: DatingProfile | null,
+  _profile: DatingProfile | null,
   _verification: VerificationStatus | null = null,
   requestedPath: string | null = null,
 ) {
-  if (!profile) return '/onboarding/era'
-  if (!requestedPath) return '/discover'
+  if (!requestedPath) return '/setup/resume'
   const safePath = safeReturnPath(requestedPath)
   return ['/login', '/register', '/', '/verification', '/onboarding', '/onboarding/era', '/onboarding/situationship', '/onboarding/preferences', '/onboarding/profile'].includes(safePath)
-    ? '/discover'
+    ? '/setup/resume'
     : safePath
 }

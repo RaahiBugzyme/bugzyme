@@ -13,6 +13,7 @@ export interface PublicUser {
 
 export interface ChatSummary {
   chat_id: number
+  can_message?: boolean
   user: PublicUser
   last_message: ChatMessage | null
   unread_count: number
@@ -56,7 +57,7 @@ export interface MatchItem {
     photo_url?: string | null
     photos?: string[]
   }
-  compatibility_score: number
+  compatibility_score: number | null
   compatibility_score_status: 'legacy_placeholder'
   profile_alignment: { score: number | null; confidence: number | null; adjusted_score: number | null; package_version: string | null; engine_version: string | null; score_type: 'profile_alignment'; is_success_probability: false; weights_validated: boolean } | null
   created_at: string
