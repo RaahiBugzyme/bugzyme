@@ -64,7 +64,16 @@ Validation recorded on 2026-12-23:
 - Real browser run: 362 checks, zero browser errors, covering all three themes and seven viewport widths. This includes ordinary mutual acceptance and the woman's Super Like opening text, read-only state, recipient acceptance and reply. Private screenshots and detailed results remain in ignored test artifacts.
 - The broad legacy backend suite is not green. An earlier run returned 89 failures and 26 errors (736 passes), including pre-existing failures, retired feed/score contract expectations and legacy fixtures without purpose acceptance. Several subsequent fixes and the new scoped suite supersede portions of that run; this is not a claim that all historical tests pass. V3.3 tests and implementation remain paused.
 
-Production deployment must be recorded after the exact release commit becomes live; these local results do not assert that deployment has occurred.
+Production release completed on 2026-12-23 (Asia/Kolkata):
+
+- Backend and frontend both live on code commit `f8a5d0314412670f5ce26f23e8c5ca4209e0efdb`.
+- Additive production migration `a04d86f7c903` applied; existing public and managed-auth tables preserved.
+- Designated existing reviewer and evidence encryption key confirmed configured.
+- Backend `/health` returned 200; all three tested journey/reviewer/discovery endpoints rejected anonymous requests with 401.
+- Live frontend served the exact tested production bundle `/assets/index-CY3DznpJ.js`. Forty-two anonymous live browser checks across seven widths passed with no horizontal document overflow and no browser errors. Authenticated end-to-end scenarios ran against the isolated real API/PostgreSQL fixture, without impersonating production members.
+- Final packaged authenticated browser flow passed all five scenarios with no browser errors, including the Super Like exception without a premature mutual match.
+
+Live site: https://maibee-web.onrender.com. The designated reviewer can sign in normally and open `/review`. This deployment does not resume V3.3, provision checkout, enable sensitive matching or certify the historical backend suite as green.
 
 ### Run the real browser workflow
 
