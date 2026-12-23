@@ -2,18 +2,18 @@
 
 On 2026-12-23 the user required current and future released MaiBee functionality to remain continuously available. This is a standing engineering requirement, not a claim that production currently meets it or a guarantee of zero outages.
 
-## Hosting proposal ready for approval
+## Hosting decision
 
-Move the existing **MaibeeWE** backend (`srv-dcgdtgrl550s73epjgrg`) from Free compute to the smallest suitable paid always-on instance. Render currently lists 0.5 CPU / 512 MB at **US$7 per month**; usage, taxes and other services can add charges. This removes idle spin-down but does not add redundant instances or guarantee uninterrupted operation during failures. Verify actual resource usage before sizing further. Keep `maibee-web` on its existing static hosting.
+The user explicitly declined the paid-hosting proposal and requested GitHub code instead. Retain Free compute for **MaibeeWE** (`srv-dcgdtgrl550s73epjgrg`) and existing static frontend hosting. Use a five-minute best-effort GitHub availability monitor, safe cold-start retries and clear recovery behavior. Do not claim that this removes provider sleep or guarantees uninterrupted availability.
 
-No paid change has been applied. The saved Render API credential currently returns HTTP 401, so deployment/hosting access must be restored. The user must approve the specific recurring charge before it is incurred. The recovery readiness fix is pushed as `abedc90` but has not been deployed.
+No paid change has been applied or authorized. The saved Render API credential currently returns HTTP 401, so application deployment access must be restored. The recovery readiness fix is pushed as `abedc90` but has not been deployed. GitHub workflow changes can run independently of that Render credential.
 
 ## Required dependency coverage
 
 | Component | Current evidence / next requirement |
 |---|---|
 | Frontend | Static hosting; retain real production bundle and mobile smoke checks. |
-| Backend | Last verified plan Free; replace idle sleep with an approved always-on plan. Health alone does not certify all routes. |
+| Backend | Retain Free at the user's instruction; monitor public reachability and handle startup/reconnection. Health alone does not certify all routes. |
 | Database | Neon PostgreSQL; audit compute suspension, capacity, backups and connection recovery before claiming continuous availability. No database plan or suspension change has been made. |
 | Photos and private verification | Durable database-backed assets implemented; retain owner/reviewer permissions and retention behavior through restarts. |
 | Email/recovery | Render sender changed to `connect@bugzyme.com` and backend redeployed. Fresh authorized delivery confirmation is still required; historical sender rejection is not proof that the replacement sender works. |
