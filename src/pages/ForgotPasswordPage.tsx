@@ -45,9 +45,10 @@ export function ForgotPasswordPage() {
     try {
       if (method === 'otp') {
         const res = await sendPasswordResetOtp(trimmedEmail)
+        if (!res.success) throw new Error('Recovery request was not accepted')
         setStage('otp-verify')
         setResendCountdown(60)
-        setInfoMessage(res.message || 'If an account exists, a 6-digit code has been sent.')
+        setInfoMessage('Recovery requested. A recovery code expires 10 minutes after it is issued.')
       } else {
         const res = await sendPasswordResetLink(trimmedEmail)
         setStage('link-sent')
@@ -107,7 +108,7 @@ export function ForgotPasswordPage() {
             <h1>Forgot your password?</h1>
             <p>Enter your email and choose how you would like to recover your account.</p>
 
-            <div className="account-login-form">
+            <form className="account-login-form" onSubmit={event => { event.preventDefault(); if (!busy) void handleSendRecovery(chosenMethod) }}>
               <label>
                 Email address
                 <input
@@ -132,10 +133,10 @@ export function ForgotPasswordPage() {
                     className={`recovery-method-option${chosenMethod === 'otp' ? ' selected' : ''}`}
                   >
                     <span style={{ fontWeight: 800, fontSize: '.9rem', color: chosenMethod === 'otp' ? 'color-mix(in srgb, var(--es) 78%, #ffffff)' : '#fff' }}>
-                      ✉️ 6-Digit Email Code (Instant)
+                      ✉️ 6-Digit Email Code
                     </span>
                     <span style={{ fontSize: '.78rem', color: 'rgba(255,255,255,.7)', marginTop: '3px' }}>
-                      Receive a one-time verification code in your email to reset your password immediately on this screen.
+                      Request a one-time verification code to reset your password on this screen.
                     </span>
                   </button>
 
@@ -157,15 +158,14 @@ export function ForgotPasswordPage() {
               {error && <p className="chat-error" role="alert">{error}</p>}
 
               <button
-                type="button"
+                type="submit"
                 className="matches-primary-button login-primary-button"
                 disabled={busy}
-                onClick={() => void handleSendRecovery(chosenMethod)}
                 style={{ marginTop: '12px' }}
               >
                 {busy ? 'Sending request…' : chosenMethod === 'otp' ? 'Send 6-digit code' : 'Send password reset link'}
               </button>
-            </div>
+            </form>
           </>
         )}
 
@@ -173,7 +173,7 @@ export function ForgotPasswordPage() {
           <form className="account-login-form" onSubmit={handleVerifyOtp}>
             <h1>Enter verification code</h1>
             <p className="chat-muted" style={{ margin: '0 0 12px' }}>
-              We sent a 6-digit code to <strong>{email}</strong>.{' '}
+              If an account uses <strong>{email}</strong>, check its inbox and spam folder for a 6-digit code.{' '}
               <button
                 type="button"
                 className="chat-link"
@@ -185,6 +185,7 @@ export function ForgotPasswordPage() {
             </p>
 
             {infoMessage && <p className="chat-muted" style={{ color: '#8ae2b8' }}>{infoMessage}</p>}
+            <p className="chat-muted">Email delivery can take a few minutes. If nothing arrives after retrying, <Link to="/help">contact support</Link>.</p>
 
             <label>
               6-Digit Code
@@ -273,11 +274,12 @@ export function ForgotPasswordPage() {
           <div style={{ display: 'grid', gap: '14px', marginTop: '10px' }}>
             <h1>Check your email</h1>
             <p>
-              We've sent a secure password reset link to <strong>{email}</strong>.
+              If an account uses <strong>{email}</strong>, check its inbox and spam folder for a password reset link.
             </p>
             <p className="chat-muted">
               Click the link in the email to set a new password. The link is valid for 1 hour.
             </p>
+            <p className="chat-muted">Email delivery can take a few minutes. If nothing arrives after retrying, <Link to="/help">contact support</Link>.</p>
 
             {error && <p className="chat-error" role="alert">{error}</p>}
 
