@@ -8,7 +8,11 @@ from pathlib import Path
 CATALOG = json.loads((Path(__file__).resolve().parent / "resources/journey-catalog.json").read_text(encoding="utf-8"))
 PURPOSES = {p["id"] for p in CATALOG["purposes"]}
 ROMANTIC = {"dating", "long_term", "marriage"}
-SOCIAL = {"friendship", "companionship", "partner_in_crime"}
+SOCIAL = {"friendship"}
+FRIENDSHIP_ALIASES = {"companionship", "conversation", "learning"}
+TRAVEL_ALIASES = {"partner_in_crime", "activities"}
+RETIRED_PURPOSES = FRIENDSHIP_ALIASES | TRAVEL_ALIASES | {"business"}
+PROFESSIONAL_FIELDS = {"skills_offered", "skills_needed", "industries", "business_goals"}
 PREMIUM = set(CATALOG["premium"])
 SENSITIVE = {"religion", "ethnicity"}
 OPTIONS = CATALOG["options"]
@@ -33,7 +37,11 @@ def choices(field, values):
 
 
 def purposes(data):
-    return data.get("purposes", {}).get("selected", [])
+    return [p for p in data.get("purposes", {}).get("selected", []) if p in PURPOSES]
+
+
+def canonical_purpose(value):
+    return "friendship" if value in FRIENDSHIP_ALIASES else "travel" if value in TRAVEL_ALIASES else value
 
 
 def visible_steps(data):
@@ -46,12 +54,10 @@ def relevant_lifestyle(selected):
         fields |= {"smoking", "drinking", "marital_status"}
     if set(selected) & {"long_term", "marriage"}:
         fields |= {"family_goals", "children", "diet", "pets", "profession", "education", "religion", "ethnicity", "height", "body_type"}
+    if "friendship" in selected:
+        fields |= {"skills"}
     if "travel" in selected:
         fields |= {"travel_interests", "travel_style", "travel_budget"}
-    if set(selected) & {"learning", "activities", "business"}:
-        fields |= {"skills"}
-    if "business" in selected:
-        fields |= {"skills_offered", "skills_needed", "industries", "business_goals", "profession", "education"}
     return fields
 
 

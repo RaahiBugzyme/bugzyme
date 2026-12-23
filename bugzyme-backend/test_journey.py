@@ -54,10 +54,11 @@ def test_ranges_reject_exclusion(field, mode):
 
 
 def test_purpose_limit_exploring_and_private_scope_cleanup_policy():
-    with pytest.raises(ValueError): p.validate_section('purposes', {'selected': ['dating', 'travel', 'learning', 'business']}, {})
+    with pytest.raises(ValueError): p.validate_section('purposes', {'selected': ['dating', 'long_term', 'marriage', 'friendship']}, {})
     with pytest.raises(ValueError): p.validate_section('purposes', {'selected': []}, {}, complete=True)
     assert p.validate_section('purposes', {'selected': [], 'exploring_confirmed': True}, {}, complete=True)['selected'] == ['exploring']
-    assert 'travel_style' not in p.relevant_lifestyle(['friendship'])
+    assert {'skills'} <= p.relevant_lifestyle(['friendship'])
+    assert {'travel_style', 'travel_budget'} <= p.relevant_lifestyle(['travel'])
 
 
 def test_hard_limits_unknown_exclusion_and_soft_never_remove():
@@ -68,7 +69,7 @@ def test_hard_limits_unknown_exclusion_and_soft_never_remove():
 
 def test_p2_default_off_and_never_romantic():
     a = {'purposes': {'selected': ['exploring']}, 'privacy': {}}
-    b = {'purposes': {'selected': ['business']}, 'privacy': {}}
+    b = {'purposes': {'selected': ['dating']}, 'privacy': {}}
     assert p.routes(a, b, 'exploring') is None
     a['privacy']['friendship_fallback'] = True
     b['privacy']['friendship_discovery'] = True
@@ -148,11 +149,11 @@ def test_draft_idempotence_cross_session_and_conflict(client, people):
 
 def test_scope_removal_atomic_confirmation_and_private_retention(client, people):
     db, users = people; user = users[0]
-    assert patch(client, user, 'purposes', {'selected': ['travel', 'friendship']}, True).status_code == 200
-    assert patch(client, user, 'lifestyle', {'travel_style': ['planned']}, True).status_code == 200
-    assert patch(client, user, 'purposes', {'selected': ['friendship']}, True).status_code == 409
-    result = patch(client, user, 'purposes', {'selected': ['friendship']}, True, confirm_scope_removal=True)
-    assert result.status_code == 200 and 'travel_style' not in result.json()['data']['lifestyle']
+    assert patch(client, user, 'purposes', {'selected': ['dating', 'friendship']}, True).status_code == 200
+    assert patch(client, user, 'lifestyle', {'skills': ['coding']}, True).status_code == 200
+    assert patch(client, user, 'purposes', {'selected': ['dating']}, True).status_code == 409
+    result = patch(client, user, 'purposes', {'selected': ['dating']}, True, confirm_scope_removal=True)
+    assert result.status_code == 200 and 'skills' not in result.json()['data']['lifestyle']
 
 
 def test_photos_real_decode_private_pending_moderation_and_durable_bytes(client, people):
@@ -242,7 +243,7 @@ def test_publish_and_reactivation_are_idempotent(client, people):
 
 
 def test_p2_invitation_stays_friendship_and_rechecks_current_choices(client, people):
-    db, users = people; a, b = users[:2]; first = ready(db, a, 'exploring'); second = ready(db, b, 'business')
+    db, users = people; a, b = users[:2]; first = ready(db, a, 'exploring'); second = ready(db, b, 'dating')
     first.data = {**first.data, 'privacy': {'friendship_fallback': True}}; second.data = {**second.data, 'privacy': {'friendship_discovery': True}}; db.commit()
     feed = client.get('/api/v1/journey/discovery?purpose=exploring&priority=2', headers=headers(a)); assert feed.status_code == 200, feed.text
     assert [c['purpose'] for c in feed.json()['profiles']] == ['friendship']
@@ -323,8 +324,10 @@ def test_identity_field_types_fail_closed(field, value):
 
 
 def test_related_purpose_acceptance_independent_of_canonical_pair_direction(client, people):
-    db, users = people; recipient, sender = users[:2]; ready(db, recipient, 'friendship'); ready(db, sender, 'companionship')
-    sent = client.post('/api/v1/journey/connections', headers=headers(sender), json={'request_id': uuid.uuid4().hex, 'candidate_id': recipient.id, 'purpose': 'companionship'})
+    db, users = people; recipient, sender = users[:2]; first = ready(db, recipient, 'long_term'); second = ready(db, sender, 'dating')
+    for row in [first, second]: row.data = {**row.data, 'boundaries': {'romantic_genders': ['everyone'], 'allow_related_romance': True}}
+    db.commit()
+    sent = client.post('/api/v1/journey/connections', headers=headers(sender), json={'request_id': uuid.uuid4().hex, 'candidate_id': recipient.id, 'purpose': 'dating'})
     assert sent.status_code == 201, sent.text
     accepted = client.post(f"/api/v1/journey/connections/{sent.json()['id']}/respond", headers=headers(recipient), json={'action': 'accept'})
     assert accepted.status_code == 200 and accepted.json()['chat_id'], accepted.text
@@ -449,3 +452,91 @@ def test_declined_super_like_cannot_send_opening_message(client, people):
     invitation = client.post('/api/v1/journey/connections', headers=headers(a), json={'request_id': uuid.uuid4().hex, 'candidate_id': b.id, 'purpose': 'friendship', 'super_like': True}).json()
     assert client.post(f"/api/v1/journey/connections/{invitation['id']}/respond", headers=headers(b), json={'action': 'decline'}).status_code == 200
     assert client.post('/messages', headers=headers(a), json={'chat_id': invitation['chat_id'], 'content': 'Not allowed'}).status_code == 403
+
+
+@pytest.mark.parametrize('retired', sorted(p.RETIRED_PURPOSES))
+def test_retired_purposes_cannot_be_selected(client, people, retired):
+    _, users = people
+    assert patch(client, users[0], 'purposes', {'selected': [retired]}, True).status_code == 422
+
+
+def test_catalog_has_six_options_with_separate_friendship_and_travel_filters():
+    assert p.PURPOSES == {'dating', 'long_term', 'marriage', 'friendship', 'travel', 'exploring'}
+    fields = {item['field'] for item in p.catalog_for('friendship')}
+    assert {'communication', 'activities', 'skills'} <= fields
+    assert {'travel_style', 'travel_budget'} <= {item['field'] for item in p.catalog_for('travel')}
+    assert not p.PROFESSIONAL_FIELDS & set(p.OPTIONS)
+
+
+def test_saved_social_choices_merge_once_and_require_filter_review(client, people):
+    db, users = people; a = users[0]; row = ready(db, a)
+    data = copy.deepcopy(row.data)
+    data['purposes']['selected'] = ['travel', 'learning', 'conversation']
+    common = {'age': {'mode': 'required', 'min': 25, 'max': 35}}
+    old_scoped = {'travel': {'criteria': {'travel_style': {'mode': 'required', 'values': ['planned']}}}}
+    data['preferences'].update(criteria=common, by_intent=old_scoped)
+    row.data = data; db.commit()
+    assert client.get('/api/v1/journey/discovery?purpose=travel', headers=headers(a)).status_code == 403
+    response = client.get('/api/v1/journey', headers=headers(a)); assert response.status_code == 200
+    result = response.json(); assert result['data']['purposes']['selected'] == ['travel', 'friendship']
+    assert result['published'] is False and result['can_publish'] is False and result['next_step'] == 'purposes'
+    assert result['data']['preferences']['criteria'] == common
+    assert result['data']['preferences']['by_intent'] == {}
+    assert result['purpose_update_message'] and '_retired_purpose_data' not in result['data']
+    db.expire_all(); saved = db.get(models.JourneyState, a.id)
+    assert saved.data['_retired_purpose_data']['preferences'] == old_scoped
+    revision = result['revision']
+    assert client.get('/api/v1/journey', headers=headers(a)).json()['revision'] == revision
+    assert client.post('/api/v1/journey/publish', headers=headers(a), json={'revision': revision}).status_code == 403
+
+
+def test_professional_only_draft_does_not_invent_a_new_purpose(client, people):
+    db, users = people; a = users[0]; row = ready(db, a, 'business')
+    row.data = {**row.data, 'lifestyle': {'skills_needed': ['coding'], 'business_goals': ['collaboration']}}
+    db.commit()
+    result = client.get('/api/v1/journey', headers=headers(a)).json()
+    assert result['data']['purposes']['selected'] == []
+    assert result['data']['lifestyle'] == {} and result['published'] is False
+    assert result['catalogs'] == {}
+    assert patch(client, a, 'purposes', {'selected': ['friendship']}, True).status_code == 200
+    assert patch(client, a, 'lifestyle', {'skills_needed': ['coding']}).status_code == 422
+
+
+def test_retired_professional_connections_do_not_allow_chat_but_preserve_history(client, people):
+    db, users = people; a, b = users[:2]; ready(db, a); ready(db, b)
+    chat = models.Chat(user1_id=a.id, user2_id=b.id); db.add(chat); db.flush()
+    db.add(models.Match(user1_id=a.id, user2_id=b.id, chat_id=chat.id, is_active=True))
+    db.add(models.JourneyConnection(first_id=a.id, second_id=b.id, requester_id=a.id, purpose='business', discovery_purpose='business', priority=1, status='accepted', chat_id=chat.id, request_key=uuid.uuid4().hex))
+    db.add(models.Message(chat_id=chat.id, sender_id=a.id, content='Historical conversation'))
+    db.commit()
+    assert client.get('/api/v1/journey/connections', headers=headers(a)).json() == []
+    assert client.post('/messages', headers=headers(a), json={'chat_id': chat.id, 'content': 'Not allowed through retired purpose'}).status_code == 403
+    history = client.get(f'/messages/{chat.id}', headers=headers(a))
+    assert history.status_code == 200 and history.json()[0]['content'] == 'Historical conversation'
+
+
+def test_merged_friendship_keeps_old_pass_decisions(client, people):
+    db, users = people; a, b = users[:2]; ready(db, a); ready(db, b)
+    s.add_event(db, a.id, 'PASS', 'conversation', b.id); db.commit()
+    result = client.get('/api/v1/journey/discovery?purpose=friendship', headers=headers(a))
+    assert result.status_code == 200 and result.json()['profiles'] == []
+
+
+def test_new_travel_choice_does_not_trigger_legacy_conversion(client, people):
+    _, users = people; a = users[0]
+    selected = patch(client, a, 'purposes', {'selected': ['travel']}, True)
+    assert selected.status_code == 200
+    result = client.get('/api/v1/journey', headers=headers(a)).json()
+    assert result['revision'] == selected.json()['revision']
+    assert result['purpose_update_message'] is None
+    assert result['data']['purposes']['selected'] == ['travel']
+
+
+def test_adventure_activity_and_travel_merge_without_becoming_friendship(client, people):
+    db, users = people; a = users[0]; row = ready(db, a)
+    row.data = {**row.data, 'purposes': {'selected': ['partner_in_crime', 'activities', 'travel']}}
+    db.commit()
+    result = client.get('/api/v1/journey', headers=headers(a)).json()
+    assert result['data']['purposes']['selected'] == ['travel']
+    assert result['purpose_update_message'] and result['published'] is False
+    assert client.get('/api/v1/journey', headers=headers(a)).json()['revision'] == result['revision']
