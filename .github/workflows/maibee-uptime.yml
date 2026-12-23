@@ -2,11 +2,15 @@ name: MaiBee uptime
 
 on:
   schedule:
-    # Offset from the hour to reduce scheduled-run congestion; UTC, every 10 minutes.
-    - cron: '3,13,23,33,43,53 * * * *'
+    # UTC, every five minutes, offset from the top of the hour.
+    # GitHub can delay schedules: this is best-effort, not an uptime guarantee.
+    - cron: '2-57/5 * * * *'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/maibee-uptime.yml']
 
-# Public endpoints only: no checkout, credentials, repository writes or paid runners.
+# Standard runner in this public repository; no checkout, secrets or writes.
 permissions: {}
 
 concurrency:
@@ -17,50 +21,90 @@ jobs:
   check:
     if: github.repository == 'RaahiBugzyme/bugzyme' && vars.MAIBEE_UPTIME_ENABLED != 'false'
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 5
     steps:
-      - name: Wake backend and verify authentication routing
-        shell: bash
+      - name: Wake backend and check public availability
+        shell: python3 {0}
         run: |
-          set -euo pipefail
-          curl --fail --silent --show-error \
-            --connect-timeout 10 --max-time 25 \
-            --retry 4 --retry-delay 5 --retry-all-errors --retry-max-time 120 \
-            --header 'Cache-Control: no-cache' \
-            --user-agent 'MaiBee-Health-Monitor/1.0' \
-            --output "$RUNNER_TEMP/maibee-health.json" \
-            https://maibeewe.onrender.com/health
-          python3 - "$RUNNER_TEMP/maibee-health.json" <<'PY'
-          import json, sys
-          with open(sys.argv[1]) as health_file:
-              health = json.load(health_file)
-          if health.get('status') != 'ok':
-              raise SystemExit('MaiBee health response is not ready')
-          print('MaiBee backend is healthy')
-          PY
-          curl --fail --silent --show-error \
-            --connect-timeout 10 --max-time 20 \
-            --request OPTIONS \
-            --header 'Origin: https://maibee-web.onrender.com' \
-            --header 'Access-Control-Request-Method: POST' \
-            --header 'Access-Control-Request-Headers: content-type' \
-            --dump-header "$RUNNER_TEMP/maibee-cors.txt" --output /dev/null \
-            https://maibeewe.onrender.com/login
-          python3 - "$RUNNER_TEMP/maibee-cors.txt" <<'PY'
-          import sys
-          with open(sys.argv[1]) as header_file:
-              headers = header_file.read().lower()
-          if 'access-control-allow-origin: https://maibee-web.onrender.com' not in headers:
-              raise SystemExit('MaiBee login CORS does not allow its frontend')
-          print('MaiBee login CORS is healthy; no login credentials were submitted')
-          PY
-          {
-            echo '### MaiBee uptime check passed'
-            echo '- Backend health: ready'
-            echo '- Login CORS: production frontend allowed'
-            echo '- No credentials, account changes, migrations or paid upgrades'
-          } >> "$GITHUB_STEP_SUMMARY"
+          import json
+          import os
+          import time
+          import urllib.error
+          import urllib.request
+
+          BACKEND = 'https://maibeewe.onrender.com'
+          FRONTEND = 'https://maibee-web.onrender.com'
+
+          def fetch(url, method='GET', headers=None, timeout=10):
+              request_headers = {'User-Agent': 'MaiBee-Health-Monitor/2.0', 'Cache-Control': 'no-cache'}
+              request_headers.update(headers or {})
+              request = urllib.request.Request(url, method=method, headers=request_headers)
+              try:
+                  response = urllib.request.urlopen(request, timeout=timeout)
+              except urllib.error.HTTPError as error:
+                  response = error
+              with response:
+                  return response.code, {k.lower(): v for k, v in response.headers.items()}, response.read(65536)
+
+          def warm_backend(timeout_seconds=120):
+              deadline = time.monotonic() + timeout_seconds
+              attempts = 0
+              while time.monotonic() < deadline:
+                  attempts += 1
+                  try:
+                      status, _, body = fetch(BACKEND + '/health', timeout=min(10, max(.1, deadline - time.monotonic())))
+                      if status == 200:
+                          try:
+                              if json.loads(body).get('status') == 'ok':
+                                  return attempts
+                          except (ValueError, AttributeError):
+                              pass
+                      elif status not in (429, 502, 503, 504):
+                          raise RuntimeError('Backend health returned HTTP ' + str(status))
+                  except (urllib.error.URLError, TimeoutError, OSError):
+                      pass
+                  remaining = deadline - time.monotonic()
+                  if remaining > 0:
+                      time.sleep(min(5, remaining))
+              raise RuntimeError('Backend did not become ready within 120 seconds')
+
+          def check_public_routes():
+              results = []
+              status, _, body = fetch(FRONTEND)
+              if status != 200 or b'<div id="root"' not in body:
+                  raise RuntimeError('Frontend application HTML is unavailable')
+              results.append('Frontend application HTML: available')
+              status, _, body = fetch(BACKEND + '/api/v1/auth/capabilities')
+              if status != 200 or json.loads(body).get('email') is not True:
+                  raise RuntimeError('Email authentication configuration is unavailable')
+              results.append('Email authentication configuration: enabled (delivery not tested)')
+              for path in ('/login', '/api/v1/auth/password-reset/send-otp', '/api/v1/auth/password-reset/send-link', '/api/v1/auth/password-reset/verify-otp', '/api/v1/auth/password-reset/confirm-link'):
+                  status, headers, _ = fetch(BACKEND + path, method='OPTIONS', headers={'Origin': FRONTEND, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type'})
+                  methods = {method.strip().upper() for method in headers.get('access-control-allow-methods', '').split(',')}
+                  if status != 200 or headers.get('access-control-allow-origin') != FRONTEND or 'POST' not in methods:
+                      raise RuntimeError('Frontend CORS failed for ' + path)
+                  results.append('Frontend CORS: ' + path)
+              for path in ('/chats', '/api/v1/journey', '/api/v1/journey/connections'):
+                  status, _, _ = fetch(BACKEND + path)
+                  if status != 401:
+                      raise RuntimeError('Authentication gate failed for ' + path)
+                  results.append('Authentication required: ' + path)
+              return results
+
+          def main():
+              attempts = warm_backend()
+              results = ['Backend health: ready after ' + str(attempts) + ' attempt(s)'] + check_public_routes()
+              summary = '### MaiBee availability checks passed\n' + '\n'.join('- ' + result for result in results)
+              summary += '\n\nPublic GET/OPTIONS checks only. No emails, logins, messages, private data, migrations or hosting changes.\n'
+              summary += 'Five-minute scheduling is best-effort; provider sleep, quotas and scheduler delays remain possible.\n'
+              print(summary)
+              if os.getenv('GITHUB_STEP_SUMMARY'):
+                  with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
+                      output.write(summary)
+
+          if __name__ == '__main__':
+              main()
       - name: Report persistent outage
         if: failure()
         run: |
-          echo '::error::MaiBee did not become healthy within the bounded retry window. Inspect Render deployment status and free-hour allowance. This monitor cannot override provider suspension.'
+          echo '::error::MaiBee availability check failed. Inspect the failed route, Render deployment, service allowance and provider configuration. This workflow cannot override provider suspension.'
