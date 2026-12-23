@@ -332,7 +332,7 @@ def router(get_current_user, require_reviewer, secret, manager):
         if payload.candidate_id == user.id or not target or not service.pair_allowed(db, actor, target, payload.purpose, payload.priority):
             raise HTTPException(404, "Profile unavailable")
         if payload.action == "PASS_GROUP" and payload.purpose not in policy.SOCIAL:
-            raise HTTPException(422, "Group pass applies to Friendship")
+            raise HTTPException(422, "Group pass applies to friendship, companionship and adventure-partner purposes")
         if payload.action == "UNDO":
             irreversible = db.query(models.JourneyEvent.id).filter(models.JourneyEvent.user_id == user.id, models.JourneyEvent.candidate_id == payload.candidate_id, models.JourneyEvent.action.in_(["HIDE_ALL", "BLOCK", "MATCH", "UNMATCH"])).first()
             previous = db.query(models.JourneyEvent).filter_by(user_id=user.id, candidate_id=payload.candidate_id, purpose=payload.purpose, priority=payload.priority).filter(models.JourneyEvent.action.in_(["LIKE", "PASS", "PASS_GROUP", "UNDO"])).order_by(models.JourneyEvent.created_at.desc(), models.JourneyEvent.id.desc()).first()
@@ -363,7 +363,7 @@ def router(get_current_user, require_reviewer, secret, manager):
     @api.get("/connections")
     def connections(user=Depends(get_current_user), db: Session = Depends(get_db)):
         # A pending or paused account can still decline/withdraw an old request.
-        rows = db.query(models.JourneyConnection).filter(models.JourneyConnection.purpose.in_(policy.PURPOSES), or_(models.JourneyConnection.first_id == user.id, models.JourneyConnection.second_id == user.id)).order_by(models.JourneyConnection.updated_at.desc()).limit(200).all()
+        rows = db.query(models.JourneyConnection).filter(or_(models.JourneyConnection.first_id == user.id, models.JourneyConnection.second_id == user.id)).order_by(models.JourneyConnection.updated_at.desc()).limit(200).all()
         return [connection_view(db, user, row) for row in rows]
 
     @api.post("/connections", status_code=201)

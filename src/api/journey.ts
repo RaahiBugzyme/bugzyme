@@ -16,13 +16,12 @@ export interface Journey {
   review_reason: string | null; is_reviewer: boolean; premium: boolean; dormant_preferences: boolean; subscription_expired: boolean;
   billing_available: boolean; model_status: string; catalog_version: string; catalogs: Record<string, CatalogField[]>;
   photos: Photo[]; cities: Array<{ id: string; label: string }>; location_source: string | null;
-  purpose_update_message?: string | null;
 }
 export interface Candidate { user_id: number; name: string; age: number; photos: string[]; photo_url: string; bio: string; prompt: string; city: string | null; pronouns: string | null; languages: string[]; availability: string[]; interests: string[]; shared_interests: string[]; purpose: string; priority: number; reason: string; photo_verified: boolean; distance_band?: string }
 export type Feed = { profiles: Candidate[]; next_cursor: string | null; ranking: string; model_status: string }
 export type Connection = { id: number; candidate_id: number; name: string; purpose: string; status: string; incoming: boolean; chat_id: number | null; updated_at: string; super_like: boolean; opening_message_sent: boolean }
 export const romantic = new Set(['dating', 'long_term', 'marriage'])
-export const social = new Set(['friendship', 'exploring'])
+export const social = new Set(['friendship', 'companionship', 'partner_in_crime', 'exploring'])
 export const options = catalog.options as Record<string, string[]>
 export const languageLabels = catalog.language_labels as Record<string, string>
 export const text = (value: unknown) => typeof value === 'string' ? value : ''
@@ -60,6 +59,8 @@ export function relevantLifestyle(selected: string[]) {
   const fields = new Set(['values', 'lifestyle'])
   if (selected.some(v => romantic.has(v))) ['smoking', 'drinking', 'marital_status'].forEach(v => fields.add(v))
   if (selected.some(v => ['long_term', 'marriage'].includes(v))) ['family_goals', 'children', 'diet', 'pets', 'profession', 'education', 'religion', 'ethnicity', 'height', 'body_type'].forEach(v => fields.add(v))
-  if (selected.includes('friendship')) ['travel_interests', 'travel_style', 'travel_budget', 'skills'].forEach(v => fields.add(v))
+  if (selected.includes('travel')) ['travel_interests', 'travel_style', 'travel_budget'].forEach(v => fields.add(v))
+  if (selected.some(v => ['learning', 'activities', 'business'].includes(v))) fields.add('skills')
+  if (selected.includes('business')) ['skills_offered', 'skills_needed', 'industries', 'business_goals', 'profession', 'education'].forEach(v => fields.add(v))
   return [...fields]
 }
