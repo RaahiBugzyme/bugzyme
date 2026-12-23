@@ -1,4 +1,4 @@
-/** Wait for a sleeping backend before sending credentials; never replay a login POST. */
+/** Wait for a sleeping backend before auth requests; never replay a mutation. */
 export async function waitForBackend(
   healthUrl: string,
   { timeoutMs = 90_000, attemptTimeoutMs = 10_000, retryDelayMs = 2_000 } = {},
@@ -21,5 +21,5 @@ export async function waitForBackend(
     const remaining = deadline - Date.now()
     if (remaining > 0) await new Promise(resolve => setTimeout(resolve, Math.min(retryDelayMs, remaining)))
   }
-  throw new Error('MaiBee is taking longer than usual to start. Please wait a moment and try signing in again.')
+  throw new Error('MaiBee is taking longer than usual to start. Please wait a moment and try again.')
 }

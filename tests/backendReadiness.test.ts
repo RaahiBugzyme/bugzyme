@@ -21,7 +21,7 @@ test('a sleeping backend has a bounded wait and a MaiBee error without provider 
   const original = globalThis.fetch
   globalThis.fetch = async () => new Response('<html>Render gateway error</html>', { status: 503 })
   try {
-    await assert.rejects(waitForBackend('https://backend.example.test/health', { timeoutMs: 15, retryDelayMs: 1 }), /MaiBee.*try signing in again/)
+    await assert.rejects(waitForBackend('https://backend.example.test/health', { timeoutMs: 15, retryDelayMs: 1 }), /MaiBee.*try again/)
   } finally { globalThis.fetch = original }
 })
 

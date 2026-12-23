@@ -9,3 +9,9 @@ The recovery screen now uses conditional inbox instructions instead of claiming 
 Validation: 40 backend auth/provider/password tests and 24 subtests passed; 206 frontend tests and the production build passed. `npm run test:recovery:e2e` covers Enter submission, unavailable-service retry, code reset, reset-link request/confirmation and three viewport widths. Browser email requests are intercepted; it sends no external messages. Actual email delivery remains dependent on the sender verification above.
 
 Brevo instructions: https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email
+
+## Recovery connection startup
+
+The sender was subsequently changed to `connect@bugzyme.com` in Render and the existing backend code redeployed to apply it. A later browser report showed a network failure before recovery submission. Live probes found a healthy backend, successful CORS preflight for the production frontend, and a validation-only POST returning 422 with the correct allowed origin; no email was sent by these probes.
+
+Password recovery now waits for the same bounded backend readiness check as login. Only health GETs are retried; send-code, verify-code, send-link and confirm-link POSTs are sent once. Startup errors use recovery-appropriate wording. Validation passed: 210 frontend tests, production build and browser coverage of a simulated 503 cold start, no duplicated recovery POST, error retry, both recovery methods and three widths. This follow-up requires a frontend deployment before it changes the live site; inbox delivery still needs a fresh authorized test.

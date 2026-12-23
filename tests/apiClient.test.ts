@@ -13,6 +13,23 @@ Object.defineProperty(globalThis, 'localStorage', {
   },
 })
 
+for (const endpoint of ['send-otp', 'verify-otp', 'send-link', 'confirm-link']) {
+  test(`password recovery ${endpoint} waits for health and never replays a failed POST`, async () => {
+    const original = globalThis.fetch
+    const calls: { path: string; method: string }[] = []
+    globalThis.fetch = async (input, init) => {
+      const path = new URL(String(input)).pathname
+      calls.push({ path, method: init?.method || 'GET' })
+      if (path === '/health') return Response.json({ status: 'ok' })
+      throw new TypeError('connection reset during mutation')
+    }
+    try {
+      await assert.rejects(apiRequest(`/api/v1/auth/password-reset/${endpoint}`, { method: 'POST', body: JSON.stringify({ email: 'synthetic@example.test' }) }), /could not reach/)
+      assert.deepEqual(calls, [{ path: '/health', method: 'GET' }, { path: `/api/v1/auth/password-reset/${endpoint}`, method: 'POST' }])
+    } finally { globalThis.fetch = original }
+  })
+}
+
 test('authenticated JSON requests attach the stored bearer token', async () => {
   setAuthToken('synthetic-jwt')
   const originalFetch = globalThis.fetch

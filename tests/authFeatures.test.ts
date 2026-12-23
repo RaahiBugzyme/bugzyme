@@ -108,6 +108,7 @@ test('sendPasswordResetOtp and verifyPasswordResetOtp call /api/v1/auth/password
   let observedBodies: any[] = []
   globalThis.fetch = async (input, init) => {
     const req = new Request(input, init)
+    if (req.method === 'GET' && new URL(req.url).pathname === '/health') return Response.json({ status: 'ok' })
     observedUrls.push(new URL(req.url).pathname)
     observedBodies.push(await req.json())
     return Response.json({ message: 'Success', success: true })
@@ -138,6 +139,7 @@ test('sendPasswordResetLink and confirmPasswordResetLink call /api/v1/auth/passw
   let observedBodies: any[] = []
   globalThis.fetch = async (input, init) => {
     const req = new Request(input, init)
+    if (req.method === 'GET' && new URL(req.url).pathname === '/health') return Response.json({ status: 'ok' })
     observedUrls.push(new URL(req.url).pathname)
     observedBodies.push(await req.json())
     return Response.json({ message: 'Success', success: true })

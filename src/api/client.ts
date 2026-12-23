@@ -89,7 +89,7 @@ function notifyUnauthorized() {
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   // Only the health GET is retried. Credentials and other mutations are sent once.
-  if (path === '/login' && init.method?.toUpperCase() === 'POST') {
+  if ((path === '/login' || path.startsWith('/api/v1/auth/password-reset/')) && init.method?.toUpperCase() === 'POST') {
     try {
       await waitForBackend(apiUrl('/health'))
     } catch (error) {
