@@ -2,6 +2,8 @@
 
 Source: `MaiBee_Post_Registration_to_Discovery_User_Stories.docx`, 22 December 2026. Registration/authentication remain in place. The existing era selector saves to the server; `/setup/resume` decides the first unfinished screen from the account draft.
 
+Purpose update (24 December 2026): the founder simplified the catalog to five choices: Dating, Long-term relationship, Marriage, Friendship and Exploring. Friendship includes conversation, companionship, travel/adventure, activities and learning. Professional connections and their dedicated fields are removed. This supersedes the original document's separate social and business purpose categories. See [purpose consolidation](purpose-consolidation.md) for existing-member behavior.
+
 ## Scope and release boundaries
 
 The V3.3 integration remains paused at the founder's earlier instruction. This release uses explicit bilateral constraints, deterministic preferred-rule ordering and activity ordering. No ML score, success probability, synthetic profile, supervised training or sensitive matching is enabled.
@@ -28,7 +30,7 @@ Premium catalogs and expiring server entitlements are implemented; checkout is n
 | 17.01 | Searchable curated interests/activities, caps and canonical validation; custom suggestions private in reviewer queue. |
 | 17.02 | Optional multiselect personality/humor; no inference. |
 | 17.03 | Optional communication/availability/IANA timezone, availability-sharing consent, no contact-detail fields. |
-| 18.01-18.03 | Conditional values, habits, relationship/family goals, travel/learning/business fields; skipped fields remain unknown and never become default ranking weights. |
+| 18.01-18.03 | Conditional values, habits, relationship/family goals and consolidated Friendship travel/learning fields; skipped fields remain unknown and never become default ranking weights. Business fields were removed by the founder's later purpose update. |
 | 19.01 | Explicit age/language rules, numerical preset confirmation, free verified-photo and recent-activity rules. Theme never sets ages. |
 | 19.02-19.03 | Per-purpose catalog tabs, omit/preferred/required/exclude, range restrictions, confirmed reset, editable active rules and server revalidation. Common hard rules cannot be weakened in a purpose tab. |
 | 20.01 | Free Worldwide or 1-20,016km radius with presets. Radius requires a server-known, explicitly confirmed approximate city centre. This is not a claim of exact GPS verification. |

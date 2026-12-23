@@ -1,72 +1,422 @@
 {
-  "version": "journey-1",
-  "steps": ["welcome", "identity", "photos", "introduction", "purposes", "boundaries", "interests", "personality", "communication", "lifestyle", "preferences", "location", "privacy", "review"],
+  "version": "journey-2",
+  "steps": [
+    "welcome",
+    "identity",
+    "photos",
+    "introduction",
+    "purposes",
+    "boundaries",
+    "interests",
+    "personality",
+    "communication",
+    "lifestyle",
+    "preferences",
+    "location",
+    "privacy",
+    "review"
+  ],
   "purposes": [
-    {"id":"dating","label":"Dating","description":"Meet someone romantically, at your pace.","themes":["Catch a vibe","See where it goes","Explore dating"]},
-    {"id":"long_term","label":"Long-term relationship","description":"Build a lasting romantic relationship.","themes":["My person","Something real","Serious relationship"]},
-    {"id":"marriage","label":"Marriage","description":"Meet a potential life partner.","themes":["Forever person","The one","Life partner"]},
-    {"id":"friendship","label":"Friendship","description":"Find friends with something in common.","themes":["Bestie energy","Find my people","Make friends"]},
-    {"id":"companionship","label":"Companionship","description":"Share everyday company and connection.","themes":["Comfort person","My kind of company","Companionship"]},
-    {"id":"partner_in_crime","label":"Adventure partner","description":"A platonic partner for adventures and small discoveries.","themes":["Chaos buddy","Partner in crime","Adventure partner"]},
-    {"id":"exploring","label":"Exploring","description":"Discover possibilities without assuming romantic interest.","themes":["Just vibing","Go with the flow","Open to possibilities"]},
-    {"id":"travel","label":"Travel","description":"Find a companion with a compatible travel style.","themes":["Travel bestie","Travel buddy","Travel companion"]},
-    {"id":"conversation","label":"Conversation","description":"Connect through thoughtful conversations.","themes":["Late-night talks","Someone to talk to","Meaningful talks"]},
-    {"id":"activities","label":"Activities","description":"Share a hobby, activity or weekend plan.","themes":["Side quests","Hangout buddy","Activity partner"]},
-    {"id":"learning","label":"Learning","description":"Share skills and learn something together.","themes":["Level up together","Learn together","Learning partner"]},
-    {"id":"business","label":"Professional connections","description":"Meet people for professional collaboration.","themes":["Build something","Hustle partner","Professional connections"]}
+    {
+      "id": "dating",
+      "label": "Dating",
+      "description": "Meet someone romantically, at your pace.",
+      "themes": [
+        "Catch a vibe",
+        "See where it goes",
+        "Explore dating"
+      ]
+    },
+    {
+      "id": "long_term",
+      "label": "Long-term relationship",
+      "description": "Build a lasting romantic relationship.",
+      "themes": [
+        "My person",
+        "Something real",
+        "Serious relationship"
+      ]
+    },
+    {
+      "id": "marriage",
+      "label": "Marriage",
+      "description": "Meet a potential life partner.",
+      "themes": [
+        "Forever person",
+        "The one",
+        "Life partner"
+      ]
+    },
+    {
+      "id": "friendship",
+      "label": "Friendship",
+      "description": "Find friends for conversations, companionship, travel and adventures, shared activities, or learning together.",
+      "themes": [
+        "Bestie energy",
+        "Find my people",
+        "Make friends"
+      ]
+    },
+    {
+      "id": "exploring",
+      "label": "Exploring",
+      "description": "Discover possibilities without assuming romantic interest.",
+      "themes": [
+        "Just vibing",
+        "Go with the flow",
+        "Open to possibilities"
+      ]
+    }
   ],
   "options": {
-    "gender":["female","male","non_binary","other","prefer_not_to_say"],
-    "romantic_genders":["female","male","non_binary","other","everyone"],
-    "languages":["en","hi","pa","mr","ta","te","bn","gu","kn","ml","ur","es","fr","de","ar","ja","ko","zh","pt"],
-    "interests":["travel","music","books","movies","cooking","gaming","hiking","fitness","art","coffee","technology","volunteering","photography","gardening","board_games","pets","writing","dance"],
-    "activities":["hiking","cycling","running","cooking","board_games","live_music","museums","coffee","volunteering","fitness","reading","movies","gaming","dance"],
-    "personality":["quiet","outgoing","curious","spontaneous","thoughtful","playful","calm","adventurous"],
-    "humor":["witty","silly","dry","wholesome","playful"],
-    "communication":["text","voice","video","in_person","relaxed_conversation","deeper_talks"],
-    "availability":["weekends","weekdays","mornings","afternoons","evenings","flexible"],
-    "values":["kindness","honesty","independence","family","growth","adventure","creativity","community"],
-    "lifestyle":["active","calm","travel","routines","early_bird","night_owl","homebody","outdoors"],
-    "smoking":["never","occasionally","regularly"],
-    "drinking":["never","occasionally","regularly"],
-    "marital_status":["single","divorced","widowed","separated","partnered"],
-    "children":["have_children","no_children"],
-    "family_goals":["want_children","do_not_want_children","open_to_children"],
-    "diet":["vegetarian","vegan","omnivore","pescatarian"],
-    "pets":["dogs","cats","other_pets","no_pets"],
-    "travel_interests":["nature","culture","food","adventure","cities","relaxation","photography"],
-    "travel_style":["planned","spontaneous","slow_travel","small_groups","independent"],
-    "travel_budget":["budget","mid_range","flexible"],
-    "skills":["coding","design","writing","music","cooking","teaching","marketing","finance","languages"],
-    "skills_offered":["coding","design","writing","music","cooking","teaching","marketing","finance","languages"],
-    "skills_needed":["coding","design","writing","music","cooking","teaching","marketing","finance","languages"],
-    "industries":["technology","education","healthcare","arts","finance","hospitality","sustainability"],
-    "business_goals":["networking","collaboration","mentoring","cofounder"],
-    "body_type":["slim","average","athletic","curvy","plus_size"]
+    "gender": [
+      "female",
+      "male",
+      "non_binary",
+      "other",
+      "prefer_not_to_say"
+    ],
+    "romantic_genders": [
+      "female",
+      "male",
+      "non_binary",
+      "other",
+      "everyone"
+    ],
+    "languages": [
+      "en",
+      "hi",
+      "pa",
+      "mr",
+      "ta",
+      "te",
+      "bn",
+      "gu",
+      "kn",
+      "ml",
+      "ur",
+      "es",
+      "fr",
+      "de",
+      "ar",
+      "ja",
+      "ko",
+      "zh",
+      "pt"
+    ],
+    "interests": [
+      "travel",
+      "music",
+      "books",
+      "movies",
+      "cooking",
+      "gaming",
+      "hiking",
+      "fitness",
+      "art",
+      "coffee",
+      "technology",
+      "volunteering",
+      "photography",
+      "gardening",
+      "board_games",
+      "pets",
+      "writing",
+      "dance"
+    ],
+    "activities": [
+      "hiking",
+      "cycling",
+      "running",
+      "cooking",
+      "board_games",
+      "live_music",
+      "museums",
+      "coffee",
+      "volunteering",
+      "fitness",
+      "reading",
+      "movies",
+      "gaming",
+      "dance"
+    ],
+    "personality": [
+      "quiet",
+      "outgoing",
+      "curious",
+      "spontaneous",
+      "thoughtful",
+      "playful",
+      "calm",
+      "adventurous"
+    ],
+    "humor": [
+      "witty",
+      "silly",
+      "dry",
+      "wholesome",
+      "playful"
+    ],
+    "communication": [
+      "text",
+      "voice",
+      "video",
+      "in_person",
+      "relaxed_conversation",
+      "deeper_talks"
+    ],
+    "availability": [
+      "weekends",
+      "weekdays",
+      "mornings",
+      "afternoons",
+      "evenings",
+      "flexible"
+    ],
+    "values": [
+      "kindness",
+      "honesty",
+      "independence",
+      "family",
+      "growth",
+      "adventure",
+      "creativity",
+      "community"
+    ],
+    "lifestyle": [
+      "active",
+      "calm",
+      "travel",
+      "routines",
+      "early_bird",
+      "night_owl",
+      "homebody",
+      "outdoors"
+    ],
+    "smoking": [
+      "never",
+      "occasionally",
+      "regularly"
+    ],
+    "drinking": [
+      "never",
+      "occasionally",
+      "regularly"
+    ],
+    "marital_status": [
+      "single",
+      "divorced",
+      "widowed",
+      "separated",
+      "partnered"
+    ],
+    "children": [
+      "have_children",
+      "no_children"
+    ],
+    "family_goals": [
+      "want_children",
+      "do_not_want_children",
+      "open_to_children"
+    ],
+    "diet": [
+      "vegetarian",
+      "vegan",
+      "omnivore",
+      "pescatarian"
+    ],
+    "pets": [
+      "dogs",
+      "cats",
+      "other_pets",
+      "no_pets"
+    ],
+    "travel_interests": [
+      "nature",
+      "culture",
+      "food",
+      "adventure",
+      "cities",
+      "relaxation",
+      "photography"
+    ],
+    "travel_style": [
+      "planned",
+      "spontaneous",
+      "slow_travel",
+      "small_groups",
+      "independent"
+    ],
+    "travel_budget": [
+      "budget",
+      "mid_range",
+      "flexible"
+    ],
+    "skills": [
+      "coding",
+      "design",
+      "writing",
+      "music",
+      "cooking",
+      "teaching",
+      "marketing",
+      "finance",
+      "languages"
+    ],
+    "body_type": [
+      "slim",
+      "average",
+      "athletic",
+      "curvy",
+      "plus_size"
+    ]
   },
-  "language_labels":{"en":"English","hi":"Hindi","pa":"Punjabi","mr":"Marathi","ta":"Tamil","te":"Telugu","bn":"Bengali","gu":"Gujarati","kn":"Kannada","ml":"Malayalam","ur":"Urdu","es":"Spanish","fr":"French","de":"German","ar":"Arabic","ja":"Japanese","ko":"Korean","zh":"Chinese","pt":"Portuguese"},
+  "language_labels": {
+    "en": "English",
+    "hi": "Hindi",
+    "pa": "Punjabi",
+    "mr": "Marathi",
+    "ta": "Tamil",
+    "te": "Telugu",
+    "bn": "Bengali",
+    "gu": "Gujarati",
+    "kn": "Kannada",
+    "ml": "Malayalam",
+    "ur": "Urdu",
+    "es": "Spanish",
+    "fr": "French",
+    "de": "German",
+    "ar": "Arabic",
+    "ja": "Japanese",
+    "ko": "Korean",
+    "zh": "Chinese",
+    "pt": "Portuguese"
+  },
   "catalog": {
-    "dating":["gender","personality","communication","values","lifestyle","marital_status","smoking","drinking","religion","ethnicity","height","body_type","profession","education"],
-    "long_term":["gender","personality","communication","values","lifestyle","marital_status","smoking","drinking","children","family_goals","religion","ethnicity","profession","education","height","body_type","diet","pets"],
-    "marriage":["gender","personality","communication","values","lifestyle","marital_status","smoking","drinking","children","family_goals","religion","ethnicity","profession","education","height","body_type","diet","pets"],
-    "friendship":["personality","communication","activities","lifestyle","gender"],
-    "companionship":["personality","communication","lifestyle","availability","activities"],
-    "partner_in_crime":["humor","personality","activities","communication","availability"],
-    "exploring":["personality","communication","activities","lifestyle"],
-    "travel":["travel_interests","travel_style","travel_budget","availability","personality","gender"],
-    "activities":["activities","availability","personality"],
-    "conversation":["communication","personality","availability"],
-    "learning":["skills","activities","communication","availability"],
-    "business":["skills","skills_offered","skills_needed","industries","business_goals","availability","communication","profession","education"]
+    "dating": [
+      "gender",
+      "personality",
+      "communication",
+      "values",
+      "lifestyle",
+      "marital_status",
+      "smoking",
+      "drinking",
+      "religion",
+      "ethnicity",
+      "height",
+      "body_type",
+      "profession",
+      "education"
+    ],
+    "long_term": [
+      "gender",
+      "personality",
+      "communication",
+      "values",
+      "lifestyle",
+      "marital_status",
+      "smoking",
+      "drinking",
+      "children",
+      "family_goals",
+      "religion",
+      "ethnicity",
+      "profession",
+      "education",
+      "height",
+      "body_type",
+      "diet",
+      "pets"
+    ],
+    "marriage": [
+      "gender",
+      "personality",
+      "communication",
+      "values",
+      "lifestyle",
+      "marital_status",
+      "smoking",
+      "drinking",
+      "children",
+      "family_goals",
+      "religion",
+      "ethnicity",
+      "profession",
+      "education",
+      "height",
+      "body_type",
+      "diet",
+      "pets"
+    ],
+    "friendship": [
+      "personality",
+      "humor",
+      "communication",
+      "availability",
+      "activities",
+      "lifestyle",
+      "travel_interests",
+      "travel_style",
+      "travel_budget",
+      "skills",
+      "gender"
+    ],
+    "exploring": [
+      "personality",
+      "communication",
+      "activities",
+      "lifestyle"
+    ]
   },
-  "premium":["country","region","city","religion","ethnicity","profession","education","height","body_type","diet","pets"],
+  "premium": [
+    "country",
+    "region",
+    "city",
+    "religion",
+    "ethnicity",
+    "profession",
+    "education",
+    "height",
+    "body_type",
+    "diet",
+    "pets"
+  ],
   "heading_copy": {
-    "identity":["Main character","A little about you","Introduce yourself"],
-    "interests":["Your interests","Things you’re into","Your interests"],
-    "personality":["Your energy","What’s your vibe?","Your personality"],
-    "preferences":["Your type","Your kind of person","Connection preferences"],
-    "location":["How far are we going?","Near or far?","Discovery location"],
-    "discovery":["Your orbit","Your people","Discover"],
-    "connect":["I’m vibing","I’m interested","Connect"]
+    "identity": [
+      "Main character",
+      "A little about you",
+      "Introduce yourself"
+    ],
+    "interests": [
+      "Your interests",
+      "Things you’re into",
+      "Your interests"
+    ],
+    "personality": [
+      "Your energy",
+      "What’s your vibe?",
+      "Your personality"
+    ],
+    "preferences": [
+      "Your type",
+      "Your kind of person",
+      "Connection preferences"
+    ],
+    "location": [
+      "How far are we going?",
+      "Near or far?",
+      "Discovery location"
+    ],
+    "discovery": [
+      "Your orbit",
+      "Your people",
+      "Discover"
+    ],
+    "connect": [
+      "I’m vibing",
+      "I’m interested",
+      "Connect"
+    ]
   }
 }

@@ -1,5 +1,6 @@
 """Persistent journey and non-ML discovery policy. V3.3 integration remains paused."""
 import hashlib
+import copy
 import json
 import uuid
 from datetime import date, datetime, timedelta
@@ -33,6 +34,8 @@ def state(db, user, lock=False):
         db.query(models.User).filter_by(id=user.id).with_for_update().first()
     row = db.get(models.JourneyState, user.id)
     if row:
+        if lock:
+            upgrade_purpose_choices(row)
         return row
     profile = db.query(models.UserProfile).filter_by(user_id=user.id).first()
     data = {"identity": {"display_name": user.full_name or ""}, "introduction": {"bio": (user.bio or "")[:300]}, "purposes": {"selected": []}, "privacy": {}, "preferences": {"criteria": {}, "discovery": {"mode": "global", "verified_only": False}, "by_intent": {}}}
@@ -44,6 +47,29 @@ def state(db, user, lock=False):
     db.add(row)
     db.flush()
     return row
+
+
+def upgrade_purpose_choices(row):
+    """Preserve old private rules without silently broadening discovery consent."""
+    data = copy.deepcopy(row.data)
+    selected = data.get("purposes", {}).get("selected", [])
+    prefs = data.get("preferences", {})
+    scoped = prefs.get("by_intent", {})
+    retired_scopes = {key: value for key, value in scoped.items() if key not in policy.PURPOSES}
+    retired_fields = {key: value for key, value in data.get("lifestyle", {}).items() if key in policy.PROFESSIONAL_FIELDS}
+    if not (set(selected) & policy.RETIRED_PURPOSES or retired_scopes or retired_fields):
+        return False
+    data["_retired_purpose_data"] = {"selected": selected, "preferences": retired_scopes, "private_fields": retired_fields}
+    updated = list(dict.fromkeys(policy.canonical_purpose(p) for p in selected if p in policy.PURPOSES or p in policy.FRIENDSHIP_ALIASES))
+    data["purposes"] = {**data.get("purposes", {}), "selected": updated}
+    data["preferences"] = {**prefs, "by_intent": {key: value for key, value in scoped.items() if key in policy.PURPOSES}}
+    data["lifestyle"] = {key: value for key, value in data.get("lifestyle", {}).items() if key not in policy.PROFESSIONAL_FIELDS}
+    data["review"] = {"confirmed": False}
+    data["purpose_update_pending"] = True
+    row.data, row.published, row.step = data, False, "purposes"
+    row.completed = [step for step in row.completed if step not in {"purposes", "lifestyle", "preferences", "review"}]
+    row.revision += 1
+    return True
 
 
 def photos(db, user_id, approved=False):
@@ -59,6 +85,8 @@ def photos(db, user_id, approved=False):
 def readiness(db, row, publication=False):
     if not row:
         return "Complete your profile setup"
+    if row.data.get("purpose_update_pending") or set(row.data.get("purposes", {}).get("selected", [])) - policy.PURPOSES:
+        return "Review your simplified purpose choices and filters before publishing"
     identity = row.data.get("identity", {})
     try:
         dob = date.fromisoformat(identity.get("date_of_birth", ""))
@@ -123,7 +151,8 @@ def own_response(db, user, row, reviewer=False):
         government_review = {}
     needs_government_id = not (government_review.get("decision") == "approve" and government_review.get("date_of_birth") == row.data.get("identity", {}).get("date_of_birth"))
     next_step = next((step for step in steps if step not in row.completed), "review")
-    return {"revision": row.revision, "data": row.data, "completed": row.completed, "steps": steps, "next_step": next_step,
+    return {"revision": row.revision, "data": {key: value for key, value in row.data.items() if not key.startswith("_retired_")}, "completed": row.completed, "steps": steps, "next_step": next_step,
+        "purpose_update_message": "We have simplified connection choices. Conversation, company, travel, adventures, activities and learning now come under Friendship. Review your choices and filters before publishing again." if row.data.get("purpose_update_pending") else None,
         "needs_theme": not row.data.get("welcome", {}).get("theme"), "published": row.published and not readiness(db, row), "paused": row.paused,
         "can_publish": not reason, "government_id_required": needs_government_id, "eligibility_message": reason, "safety_state": row.safety_state,
         "content_status": row.content_status, "review_reason": row.review_reason, "is_reviewer": reviewer,
@@ -171,6 +200,8 @@ def save(db, user, payload):
             return row
         raise HTTPException(409, "Your draft changed in another session. Reload the saved version before retrying")
     data = dict(row.data)
+    if payload.section == "review" and payload.complete and payload.value.get("confirmed") is True:
+        data.pop("purpose_update_pending", None)
     try:
         clean = policy.validate_section(payload.section, payload.value, data, premium(db, user.id), payload.complete)
     except (ValueError, TypeError) as exc:
@@ -318,7 +349,7 @@ def discovery_rows(db, actor, context, priority, search=None):
     for event in db.query(models.JourneyEvent).filter(models.JourneyEvent.user_id == actor.user_id, models.JourneyEvent.candidate_id.is_not(None)).order_by(models.JourneyEvent.created_at, models.JourneyEvent.id):
         if event.action in {"HIDE_ALL", "BLOCK"}:
             hidden.add(event.candidate_id)
-        elif event.purpose == context and event.priority == priority:
+        elif policy.canonical_purpose(event.purpose) == context and event.priority == priority:
             if event.action in {"LIKE", "PASS", "PASS_GROUP", "MATCH", "UNMATCH"}:
                 decisions[event.candidate_id] = event
             elif event.action == "UNDO" and decisions.get(event.candidate_id) and decisions[event.candidate_id].action not in {"MATCH", "UNMATCH"}:
@@ -363,7 +394,7 @@ def discovery_rows(db, actor, context, priority, search=None):
 
 
 def contact_allowed(db, connection):
-    if connection.status != "accepted" or block_exists(db, connection.first_id, connection.second_id):
+    if connection.purpose not in policy.PURPOSES or connection.status != "accepted" or block_exists(db, connection.first_id, connection.second_id):
         return False
     try:
         first, second = participant(db, connection.first_id, active=True), participant(db, connection.second_id, active=True)
