@@ -24,7 +24,7 @@ Premium catalogs and expiring server entitlements are implemented; checkout is n
 | 15.01 | Name 2-50, DOB private/adult/date minimum 1970, optional pronouns/self-description; server identity and profile DOB must agree with adult assurance. |
 | 15.02 | Four-photo gallery, upload progress, primary ordering/removal/re-upload, actual Pillow decode and size caps, EXIF stripping, authenticated owner previews, durable DB image bytes, reviewer approval/rejection. Only approved images enter public cards. |
 | 15.03 | Optional 300-character introduction/prompt, canonical languages, moderation before publication. Edits invalidate approval. |
-| 16.01 | Up to three unique purposes, explicit Exploring, confirmed removal with scoped-filter cleanup and separate private-answer retention. |
+| 16.01 | Exactly one connection purpose, explicit Exploring, confirmed removal with scoped-filter cleanup and separate private-answer retention. |
 | 16.02 | Romantic-only gender choices and reciprocal related-romance opt-in; no inferred defaults. |
 | 16.03 | Separate default-off fallback/discoverability, isolated P2 lane, friendship-only invitation consent. |
 | 17.01 | Searchable curated interests/activities, caps and canonical validation; custom suggestions private in reviewer queue. |

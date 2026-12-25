@@ -201,11 +201,11 @@ def validate_section(section, value, data, premium=False, complete=False):
             raise ValueError("Date of birth and a gender choice are required")
     if section == "purposes":
         selected = value.get("selected", [])
-        if not isinstance(selected, list) or len(selected) > 3 or len(set(selected)) != len(selected) or set(selected) - PURPOSES:
-            raise ValueError("Select up to three unique connection purposes")
+        if not isinstance(selected, list) or len(selected) > 1 or any(type(item) is not str for item in selected) or len(set(selected)) != len(selected) or set(selected) - PURPOSES:
+            raise ValueError("Choose only one connection purpose")
         if complete and not selected:
             if value.get("exploring_confirmed") is not True:
-                raise ValueError("Confirm Exploring to continue without a specific purpose")
+                raise ValueError("Choose one connection purpose or confirm Exploring")
             result["selected"] = ["exploring"]
     if section == "boundaries" and complete and set(purposes(data)) & ROMANTIC and not value.get("romantic_genders"):
         raise ValueError("Choose who you are open to meeting romantically")

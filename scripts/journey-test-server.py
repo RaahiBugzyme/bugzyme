@@ -44,8 +44,8 @@ with database.SessionLocal() as db:
     users = [models.User(username=f"journey_e2e_{tag}_{n}", email=f"journey_e2e_{tag}_{n}@example.test", full_name=name, hashed_password="test-token-only-account", ai_provider_processing_enabled=False) for n, name in enumerate(["Ava Test", "Mira Test", "Reviewer Test", "Super Test"])]
     db.add_all(users)
     db.commit()
-    ready(db, users[1])
-    ready(db, users[3])
+    ready(db, users[1], "dating")
+    ready(db, users[3], "dating")
     photo = db.query(models.ProfilePhoto).join(models.UserProfile).filter(models.UserProfile.user_id == users[1].id).one()
     db.add(models.ProfilePhotoAsset(photo_id=photo.id, filename=Path(photo.photo_url).name, mime_type="image/png", content=image.getvalue()))
     db.commit()

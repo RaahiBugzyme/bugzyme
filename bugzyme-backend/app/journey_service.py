@@ -55,6 +55,19 @@ def upgrade_purpose_choices(row):
     selected = data.get("purposes", {}).get("selected", [])
     prefs = data.get("preferences", {})
     scoped = prefs.get("by_intent", {})
+    if len(selected) > 1:
+        data["_retired_multi_purpose_data"] = {"selected": selected, "preferences": scoped, "private_fields": {key: value for key, value in data.get("lifestyle", {}).items() if key in policy.PROFESSIONAL_FIELDS}}
+        data["purpose_catalog_version"] = policy.CATALOG["version"]
+        data["purposes"] = {**data.get("purposes", {}), "selected": []}
+        data["preferences"] = {**prefs, "by_intent": {}}
+        data["lifestyle"] = {key: value for key, value in data.get("lifestyle", {}).items() if key not in policy.PROFESSIONAL_FIELDS}
+        data["review"] = {"confirmed": False}
+        data["purpose_update_pending"] = True
+        data["single_purpose_update_pending"] = True
+        row.data, row.published, row.step = data, False, "purposes"
+        row.completed = [step for step in row.completed if step not in {"purposes", "lifestyle", "preferences", "review"}]
+        row.revision += 1
+        return True
     legacy_friendship = data.get("purpose_catalog_version") != policy.CATALOG["version"]
     retired_scopes = {key: value for key, value in scoped.items() if key not in policy.PURPOSES or key == "friendship" and legacy_friendship or key == "travel" and data.get("purpose_catalog_version") not in {"journey-3", policy.CATALOG["version"]}}
     retired_fields = {key: value for key, value in data.get("lifestyle", {}).items() if key in policy.PROFESSIONAL_FIELDS}
@@ -89,6 +102,8 @@ def photos(db, user_id, approved=False):
 def readiness(db, row, publication=False):
     if not row:
         return "Complete your profile setup"
+    if len(row.data.get("purposes", {}).get("selected", [])) != 1:
+        return "Choose exactly one connection purpose before publishing"
     selected = set(row.data.get("purposes", {}).get("selected", []))
     if row.data.get("purpose_update_pending") or selected - policy.PURPOSES or "friendship" in selected and row.data.get("purpose_catalog_version") != policy.CATALOG["version"] or "travel" in selected and row.data.get("purpose_catalog_version") not in {"journey-3", policy.CATALOG["version"]}:
         return "Review your simplified purpose choices and filters before publishing"
@@ -157,7 +172,7 @@ def own_response(db, user, row, reviewer=False):
     needs_government_id = not (government_review.get("decision") == "approve" and government_review.get("date_of_birth") == row.data.get("identity", {}).get("date_of_birth"))
     next_step = next((step for step in steps if step not in row.completed), "review")
     return {"revision": row.revision, "data": {key: value for key, value in row.data.items() if not key.startswith("_retired_")}, "completed": row.completed, "steps": steps, "next_step": next_step,
-        "purpose_update_message": "Connection choices now separate Friendship & companionship from Conversation & learning. Travel, activities and partner-in-crime adventures share one option. Choose the type you want and review your filters before publishing again. Travel remains separate; professional connections are unavailable." if row.data.get("purpose_update_pending") else None,
+        "purpose_update_message": "Choose exactly one connection purpose to continue. Your previous choices and filters are saved privately; select the one you want and review your profile before publishing again." if row.data.get("single_purpose_update_pending") else "Connection choices now separate Friendship & companionship from Conversation & learning. Travel, activities and partner-in-crime adventures share one option. Choose the type you want and review your filters before publishing again. Travel remains separate; professional connections are unavailable." if row.data.get("purpose_update_pending") else None,
         "needs_theme": not row.data.get("welcome", {}).get("theme"), "published": row.published and not readiness(db, row), "paused": row.paused,
         "can_publish": not reason, "government_id_required": needs_government_id, "eligibility_message": reason, "safety_state": row.safety_state,
         "content_status": row.content_status, "review_reason": row.review_reason, "is_reviewer": reviewer,
@@ -207,6 +222,7 @@ def save(db, user, payload):
     data = dict(row.data)
     if payload.section == "review" and payload.complete and payload.value.get("confirmed") is True:
         data.pop("purpose_update_pending", None)
+        data.pop("single_purpose_update_pending", None)
     try:
         clean = policy.validate_section(payload.section, payload.value, data, premium(db, user.id), payload.complete)
     except (ValueError, TypeError) as exc:

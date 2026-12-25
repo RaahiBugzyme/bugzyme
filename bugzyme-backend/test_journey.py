@@ -150,7 +150,7 @@ def test_draft_idempotence_cross_session_and_conflict(client, people):
 
 def test_scope_removal_atomic_confirmation_and_private_retention(client, people):
     db, users = people; user = users[0]
-    assert patch(client, user, 'purposes', {'selected': ['dating', 'friendship_online']}, True).status_code == 200
+    assert patch(client, user, 'purposes', {'selected': ['friendship_online']}, True).status_code == 200
     assert patch(client, user, 'lifestyle', {'skills': ['coding']}, True).status_code == 200
     assert patch(client, user, 'purposes', {'selected': ['dating']}, True).status_code == 409
     result = patch(client, user, 'purposes', {'selected': ['dating']}, True, confirm_scope_removal=True)
@@ -482,13 +482,13 @@ def test_saved_social_choices_merge_once_and_require_filter_review(client, peopl
     row.data = data; db.commit()
     assert client.get('/api/v1/journey/discovery?purpose=travel', headers=headers(a)).status_code == 403
     response = client.get('/api/v1/journey', headers=headers(a)); assert response.status_code == 200
-    result = response.json(); assert result['data']['purposes']['selected'] == ['travel']
+    result = response.json(); assert result['data']['purposes']['selected'] == []
     assert result['published'] is False and result['can_publish'] is False and result['next_step'] == 'purposes'
     assert result['data']['preferences']['criteria'] == common
     assert result['data']['preferences']['by_intent'] == {}
     assert result['purpose_update_message'] and '_retired_purpose_data' not in result['data']
     db.expire_all(); saved = db.get(models.JourneyState, a.id)
-    assert saved.data['_retired_purpose_data']['preferences'] == old_scoped
+    assert saved.data['_retired_multi_purpose_data']['preferences'] == old_scoped
     revision = result['revision']
     assert client.get('/api/v1/journey', headers=headers(a)).json()['revision'] == revision
     assert client.post('/api/v1/journey/publish', headers=headers(a), json={'revision': revision}).status_code == 403
@@ -541,6 +541,6 @@ def test_adventure_activity_and_travel_merge_without_becoming_friendship(client,
     row.data = {**row.data, 'purposes': {'selected': ['partner_in_crime', 'activities', 'travel']}}
     db.commit()
     result = client.get('/api/v1/journey', headers=headers(a)).json()
-    assert result['data']['purposes']['selected'] == ['travel']
+    assert result['data']['purposes']['selected'] == []
     assert result['purpose_update_message'] and result['published'] is False
     assert client.get('/api/v1/journey', headers=headers(a)).json()['revision'] == result['revision']

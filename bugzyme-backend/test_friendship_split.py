@@ -58,9 +58,12 @@ def test_new_friendship_pass_does_not_hide_conversation_choice(client, people):
     a, b = users[:2]
     for user in (a, b):
         row = ready(db, user)
-        row.data = {**row.data, 'purposes': {'selected': ['friendship', 'friendship_online']}}
     db.commit()
     result = client.post('/api/v1/journey/interactions', headers=headers(a), json={'event_id': uuid.uuid4().hex, 'candidate_id': b.id, 'purpose': 'friendship', 'action': 'PASS'})
     assert result.status_code == 200
     assert client.get('/api/v1/journey/discovery?purpose=friendship', headers=headers(a)).json()['profiles'] == []
+    for user in (a, b):
+        row = db.get(models.JourneyState, user.id)
+        row.data = {**row.data, 'purposes': {'selected': ['friendship_online']}}
+    db.commit()
     assert [card['user_id'] for card in client.get('/api/v1/journey/discovery?purpose=friendship_online', headers=headers(a)).json()['profiles']] == [b.id]
