@@ -135,14 +135,14 @@ export function HelpSupportPage() {
             <span className="method-icon">✉️</span>
             <div>
               <strong>Email Support</strong>
-              <span>support@raahi.app</span>
+              <a href="mailto:support@raahi.app">Email MaiBee Support</a>
             </div>
           </div>
           <div className="help-contact-method">
             <span className="method-icon">🛡️</span>
             <div>
               <strong>Safety Escalations</strong>
-              <span>safety@raahi.app</span>
+              <a href="mailto:safety@raahi.app">Email MaiBee Safety</a>
             </div>
           </div>
         </div>

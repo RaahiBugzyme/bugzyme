@@ -5,7 +5,7 @@ import json
 import uuid
 from datetime import date, datetime, timedelta
 from fastapi import HTTPException
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, or_, func
 from sqlalchemy.orm import selectinload
 from . import models
 from . import journey_policy as policy
@@ -99,7 +99,37 @@ def photos(db, user_id, approved=False):
     return query.order_by(models.ProfilePhoto.is_primary.desc(), models.ProfilePhoto.display_order, models.ProfilePhoto.id).all()
 
 
-def readiness(db, row, publication=False):
+def upload_requirements(db, row):
+    """Count durable server submissions, never client flags or selected files."""
+    dob = row.data.get("identity", {}).get("date_of_birth")
+    latest = {}
+    record_cache = db.info.get("journey_upload_records", {})
+    records = record_cache[row.user_id] if row.user_id in record_cache else db.query(models.UserVerification).filter_by(user_id=row.user_id).order_by(models.UserVerification.id.desc()).all()
+    for record in records:
+        kind = {"face": "face", "id_college": "affiliation", "id_work": "affiliation", "id_govt": "government"}.get(record.verification_type)
+        if not kind or kind in latest:
+            continue
+        latest[kind] = False
+        try:
+            details = json.loads(record.details_json or "{}")
+        except (TypeError, ValueError):
+            continue
+        review = details.get("review", {})
+        if record.status not in {"pending", "passed"}:
+            continue
+        if kind == "government" and (details.get("submitted_date_of_birth") if record.status == "pending" else review.get("date_of_birth")) != dob:
+            continue
+        asset_key = details.get("evidence_key")
+        asset_cache = db.info.get("journey_upload_assets")
+        asset = (asset_cache.get(asset_key) if asset_cache is not None else db.query(models.VerificationEvidenceAsset.evidence_key, models.VerificationEvidenceAsset.user_id).filter(models.VerificationEvidenceAsset.evidence_key == asset_key, func.length(models.VerificationEvidenceAsset.encrypted_content) > 0).first()) if asset_key else None
+        latest[kind] = bool(record.status == "passed" and review.get("decision") == "approve" or asset and asset.user_id == row.user_id)
+    categories = [kind for kind, valid in latest.items() if valid]
+    # Preserve access for members already granted explicit adult assurance.
+    legacy = bool(row.assured_dob and row.assured_dob.isoformat() == dob and row.verification_id and latest.get("government"))
+    return {"categories": categories, "count": len(categories), "required": 2, "government_required": False, "ready": bool(len(categories) >= 2 or legacy), "previously_verified": legacy}
+
+
+def readiness(db, row, publication=False, browsing=False):
     if not row:
         return "Complete your profile setup"
     if len(row.data.get("purposes", {}).get("selected", [])) != 1:
@@ -115,20 +145,13 @@ def readiness(db, row, publication=False):
     except (ValueError, TypeError):
         return "An adult date of birth is required"
     profile = db.info.get("journey_profiles", {}).get(row.user_id) or db.query(models.UserProfile).filter_by(user_id=row.user_id).first()
-    proof = db.info.get("journey_proofs", {}).get(row.verification_id) or (db.get(models.UserVerification, row.verification_id) if row.verification_id else None)
-    if row.assured_dob != dob or not profile or profile.date_of_birth != dob or not proof or proof.user_id != row.user_id or proof.verification_type != "id_govt" or proof.status != "passed":
-        return "Adult verification is awaiting an authorized review"
-    try:
-        proof_review = json.loads(proof.details_json or "{}").get("review", {})
-    except (TypeError, ValueError):
-        proof_review = {}
-    if proof_review.get("decision") != "approve" or proof_review.get("date_of_birth") != dob.isoformat():
-        return "Submit government ID for your current date of birth"
-    if row.safety_state != "clear":
+    if not profile or profile.date_of_birth != dob or not upload_requirements(db, row)["ready"]:
+        return "Upload any two: clear selfie, college / office ID, or government ID"
+    if row.safety_state not in ({"clear", "pending"} if browsing else {"clear"}):
         return "Your account is awaiting a safety review"
-    if row.content_status != "approved":
+    if row.content_status not in ({"approved", "pending"} if browsing else {"approved"}):
         return "Your profile introduction is awaiting moderation"
-    if not photos(db, row.user_id, approved=True):
+    if not browsing and not photos(db, row.user_id, approved=True):
         return "Add a primary photo and wait for photo approval"
     if not policy.purposes(row.data):
         return "Choose a purpose or confirm Exploring"
@@ -141,10 +164,10 @@ def readiness(db, row, publication=False):
     return None
 
 
-def participant(db, user_id, active=False):
+def participant(db, user_id, active=False, browsing=False):
     row = db.get(models.JourneyState, user_id)
-    reason = readiness(db, row)
-    if reason or not row or not row.published:
+    reason = readiness(db, row, browsing=browsing)
+    if reason or not row or not browsing and not row.published:
         raise HTTPException(403, {"message": reason or "Publish your profile before discovery", "code": "journey_required", "route": "/setup/resume"})
     if active and (not row.last_active_at or not timedelta(0) <= now() - row.last_active_at < timedelta(days=30)):
         raise HTTPException(403, "Profile is not currently discoverable")
@@ -169,12 +192,14 @@ def own_response(db, user, row, reviewer=False):
         government_review = json.loads(government.details_json or "{}").get("review", {}) if government else {}
     except (TypeError, ValueError):
         government_review = {}
-    needs_government_id = not (government_review.get("decision") == "approve" and government_review.get("date_of_birth") == row.data.get("identity", {}).get("date_of_birth"))
+    uploads = upload_requirements(db, row)
+    needs_government_id = "government" not in uploads["categories"]
     next_step = next((step for step in steps if step not in row.completed), "review")
     return {"revision": row.revision, "data": {key: value for key, value in row.data.items() if not key.startswith("_retired_")}, "completed": row.completed, "steps": steps, "next_step": next_step,
         "purpose_update_message": "Choose exactly one connection purpose to continue. Your previous choices and filters are saved privately; select the one you want and review your profile before publishing again." if row.data.get("single_purpose_update_pending") else "Connection choices now separate Friendship & companionship from Conversation & learning. Travel, activities and partner-in-crime adventures share one option. Choose the type you want and review your filters before publishing again. Travel remains separate; professional connections are unavailable." if row.data.get("purpose_update_pending") else None,
         "needs_theme": not row.data.get("welcome", {}).get("theme"), "published": row.published and not readiness(db, row), "paused": row.paused,
         "can_publish": not reason, "government_id_required": needs_government_id, "eligibility_message": reason, "safety_state": row.safety_state,
+        "upload_requirements": uploads, "can_discover": not readiness(db, row, browsing=True),
         "content_status": row.content_status, "review_reason": row.review_reason, "is_reviewer": reviewer,
         "premium": is_premium, "dormant_preferences": dormant, "subscription_expired": bool(entitlement and not is_premium), "billing_available": False,
         "model_status": "V3.3 paused — explicit filters only; no ML scores", "catalog_version": policy.CATALOG["version"],
@@ -325,8 +350,8 @@ def card(db, actor_id, candidate, purpose, priority=1):
         "photo_verified": bool((db.info.get("journey_profiles", {}).get(candidate.user_id) or db.query(models.UserProfile).filter_by(user_id=candidate.user_id).first()).is_face_verified)}
 
 
-def pair_allowed(db, actor, target, context, priority=None):
-    if readiness(db, actor) or readiness(db, target) or not actor.published or not target.published or block_exists(db, actor.user_id, target.user_id):
+def pair_allowed(db, actor, target, context, priority=None, browsing=False):
+    if readiness(db, actor, browsing=browsing) or readiness(db, target) or not browsing and not actor.published or not target.published or block_exists(db, actor.user_id, target.user_id):
         return None
     cached_hidden = db.info.get("journey_hidden")
     if cached_hidden and cached_hidden[0] == actor.user_id:
@@ -359,6 +384,18 @@ def discovery_rows(db, actor, context, priority, search=None):
     ids = [s.user_id for s in states] + [actor.user_id]
     db.info["journey_profiles"] = {p.user_id: p for p in db.query(models.UserProfile).filter(models.UserProfile.user_id.in_(ids))}
     db.info["journey_proofs"] = {p.id: p for p in db.query(models.UserVerification).filter(models.UserVerification.id.in_([s.verification_id for s in states + [actor] if s.verification_id]))}
+    upload_records = {uid: [] for uid in ids}
+    asset_keys = []
+    for record in db.query(models.UserVerification).filter(models.UserVerification.user_id.in_(ids)).order_by(models.UserVerification.id.desc()):
+        upload_records[record.user_id].append(record)
+        try:
+            key = json.loads(record.details_json or "{}").get("evidence_key")
+            if key:
+                asset_keys.append(key)
+        except (TypeError, ValueError):
+            pass
+    db.info["journey_upload_records"] = upload_records
+    db.info["journey_upload_assets"] = {asset.evidence_key: asset for asset in db.query(models.VerificationEvidenceAsset.evidence_key, models.VerificationEvidenceAsset.user_id).filter(models.VerificationEvidenceAsset.evidence_key.in_(asset_keys), func.length(models.VerificationEvidenceAsset.encrypted_content) > 0)} if asset_keys else {}
     gallery = {uid: [] for uid in ids}
     for photo, review, uid in db.query(models.ProfilePhoto, models.JourneyPhotoReview, models.UserProfile.user_id).join(models.UserProfile, models.UserProfile.id == models.ProfilePhoto.profile_id).outerjoin(models.JourneyPhotoReview, models.JourneyPhotoReview.photo_id == models.ProfilePhoto.id).filter(models.UserProfile.user_id.in_(ids)).order_by(models.ProfilePhoto.is_primary.desc(), models.ProfilePhoto.display_order, models.ProfilePhoto.id):
         gallery[uid].append((photo, review))
@@ -389,7 +426,7 @@ def discovery_rows(db, actor, context, priority, search=None):
     for target in states:
         if target.user_id in hidden:
             continue
-        route = pair_allowed(db, actor, target, context, priority)
+        route = pair_allowed(db, actor, target, context, priority, browsing=True)
         if not route:
             continue
         if search:

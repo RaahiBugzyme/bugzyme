@@ -686,7 +686,7 @@ function ProtectedAttachment({ message }: { message: ChatMessage }) {
   if (error) return <span className="chat-media-error">{error}</span>
   if (!url) return <span className="chat-media-loading">Loading protected file…</span>
   if (message.message_type === 'image') return <a className="chat-image-link" href={url} target="_blank" rel="noreferrer"><img src={url} alt={message.attachment_name || 'Shared image'} /></a>
-  return <a className="chat-file-link" href={url} download={message.attachment_name || 'raahi-attachment'}>⇩ {message.attachment_name || 'Download attachment'}</a>
+  return <a className="chat-file-link" href={url} download={message.attachment_name || 'maibee-attachment'}>⇩ {message.attachment_name || 'Download attachment'}</a>
 }
 
 function ProtectedVoice({ message }: { message: ChatMessage }) {

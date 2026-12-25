@@ -140,7 +140,7 @@ export function RegisterPage() {
       setProfile(null)
       try { await updateUser({ full_name: cleanedName }) } catch { /* Profile setup can still retry the name after account creation. */ }
       setPassword('')
-      navigate('/onboarding/era', { replace: true })
+      navigate('/setup/verification', { replace: true })
     } catch (reason) {
       setError(reason instanceof ApiError ? reason.message : 'Could not create your account. Check your connection and try again.')
     } finally {
@@ -198,7 +198,7 @@ export function RegisterPage() {
             onSuccess={async (token, isNewUser) => {
               await loginWithToken(token)
               setProfile(null)
-              navigate(isNewUser ? '/onboarding/era' : '/discover', { replace: true })
+              navigate(isNewUser ? '/setup/verification' : '/setup/resume', { replace: true })
             }}
             onSwitchToEmail={() => setAuthMethod('email')}
           />

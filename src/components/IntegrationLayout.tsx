@@ -107,7 +107,7 @@ export function IntegrationLayout() {
       <header className="integration-header">
         {/* Minimal Header: MaiBee Logo on Left */}
         <NavLink className="integration-brand" to="/discover" aria-label="MaiBee home">
-          raahi<span>✦</span>
+          MaiBee<span>✦</span>
         </NavLink>
 
         {/* Minimal Header: 3-Line Hamburger Menu on Right */}

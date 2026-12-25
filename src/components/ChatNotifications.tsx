@@ -75,7 +75,7 @@ export function ChatNotifications() {
         for (const match of nextMatches.matches) {
           if (initialized && !seenMatches.has(match.id)) celebrateMatch(match.chat_id)
           if (initialized && !seenMatches.has(match.id) && enabled()) {
-            setToast({ text: `New match with ${match.matched_user.full_name || match.matched_user.username || 'a Raahi member'}. Start chatting!`, chatId: match.chat_id })
+            setToast({ text: `New match with ${match.matched_user.full_name || match.matched_user.username || 'a MaiBee member'}. Start chatting!`, chatId: match.chat_id })
           }
           seenMatches.add(match.id)
         }

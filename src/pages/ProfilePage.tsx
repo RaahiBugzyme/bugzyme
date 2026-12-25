@@ -551,7 +551,7 @@ export function ProfilePage() {
                   alt={`${viewProfile.name}'s primary profile`}
                   onError={e => {
                     setMissingPhoto(true)
-                    e.currentTarget.src = generatePresetPortrait(viewProfile.name || 'Raahi', viewProfile.era)
+                    e.currentTarget.src = generatePresetPortrait(viewProfile.name || 'MaiBee', viewProfile.era)
                   }}
                 />
                 <span className="profile-cover-count">
@@ -805,7 +805,7 @@ export function ProfilePage() {
                       alt={`Profile photo ${index + 1}`}
                       onError={e => {
                         setMissingPhoto(true)
-                        e.currentTarget.src = generatePresetPortrait(draft.name || 'Raahi', draft.era)
+                        e.currentTarget.src = generatePresetPortrait(draft.name || 'MaiBee', draft.era)
                       }}
                     />
                   </button>

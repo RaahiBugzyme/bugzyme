@@ -5172,7 +5172,15 @@ async def _submit_verification_request(
         models.UserVerification.status == "pending",
     ).first()
     if pending:
-        raise HTTPException(409, "A request for this verification type is already pending")
+        if verification_type == "id_govt":
+            previous = db.get(models.UserVerification, pending[0])
+            if _verification_details(previous).get("submitted_date_of_birth") != profile.date_of_birth.isoformat():
+                previous.status = "cancelled"
+                db.flush()
+            else:
+                raise HTTPException(409, "A request for this verification type is already pending")
+        else:
+            raise HTTPException(409, "A request for this verification type is already pending")
 
     content, media_type = await _read_verification_upload(file, verification_type)
     evidence_key = verification_storage.save_evidence(content)
@@ -5186,6 +5194,7 @@ async def _submit_verification_request(
             "content_type": media_type,
             "sha256": hashlib.sha256(content).hexdigest(),
             "submitted_at": utcnow().isoformat(),
+            "submitted_date_of_birth": profile.date_of_birth.isoformat() if verification_type == "id_govt" else None,
         }, separators=(",", ":")),
     )
     db.add(verification)

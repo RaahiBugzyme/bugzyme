@@ -45,7 +45,7 @@ export default function EditNameModal({ open, value, onChange, onClose, onSave }
           type="text"
           id="nameInput"
           maxLength={20}
-          placeholder="raahi"
+          placeholder="MaiBee"
           value={value}
           onChange={event => onChange(event.target.value)}
         />

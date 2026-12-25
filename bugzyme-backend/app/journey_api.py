@@ -271,7 +271,7 @@ def router(get_current_user, require_reviewer, secret, manager):
         for target, route in candidates[offset:offset + limit]:
             db.refresh(target)
             try:
-                if not service.pair_allowed(db, actor, target, purpose, priority):
+                if not service.pair_allowed(db, actor, target, purpose, priority, browsing=True):
                     continue
                 item = service.card(db, actor.user_id, target, route[1], route[0])
                 if target.data.get("privacy", {}).get("share_distance"):
@@ -288,7 +288,7 @@ def router(get_current_user, require_reviewer, secret, manager):
 
     @api.get("/discovery")
     def discover(purpose: str = Query(max_length=24), priority: int = Query(default=1, ge=1, le=2), limit: int = Query(default=12, ge=1, le=100), cursor: str | None = Query(default=None, max_length=3000), user=Depends(get_current_user), db: Session = Depends(get_db)):
-        actor = service.participant(db, user.id)
+        actor = service.participant(db, user.id, browsing=True)
         service.limited(db, user.id)
         service.touch(db, user.id)
         service.add_event(db, user.id, "DISCOVERY_OPENED", purpose=purpose)
@@ -297,7 +297,7 @@ def router(get_current_user, require_reviewer, secret, manager):
 
     @api.post("/discovery/search")
     def search(payload: Search, user=Depends(get_current_user), db: Session = Depends(get_db)):
-        actor = service.participant(db, user.id)
+        actor = service.participant(db, user.id, browsing=True)
         if payload.purpose not in policy.purposes(actor.data):
             raise HTTPException(422, "Choose a selected purpose")
         service.limited(db, user.id)
@@ -313,9 +313,9 @@ def router(get_current_user, require_reviewer, secret, manager):
 
     @api.get("/profiles/{candidate_id}")
     def public_profile(candidate_id: int, purpose: str = Query(max_length=24), priority: int = Query(default=1, ge=1, le=2), user=Depends(get_current_user), db: Session = Depends(get_db)):
-        actor = service.participant(db, user.id)
+        actor = service.participant(db, user.id, browsing=True)
         target = db.get(models.JourneyState, candidate_id)
-        if candidate_id == user.id or not target or not service.pair_allowed(db, actor, target, purpose, priority):
+        if candidate_id == user.id or not target or not service.pair_allowed(db, actor, target, purpose, priority, browsing=True):
             raise HTTPException(404, "Profile unavailable")
         return service.card(db, user.id, target, purpose if priority == 1 else "friendship", priority)
 

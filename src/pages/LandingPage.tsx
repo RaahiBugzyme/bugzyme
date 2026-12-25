@@ -12,7 +12,7 @@ const INACTIVE_DAYS = 7
 const googleGIcon = new URL('../assets/google-g.svg', import.meta.url).href
 
 function readStoredName() {
-  try { return localStorage.getItem(NAME_KEY) || 'raahi' } catch { return 'raahi' }
+  try { const saved = localStorage.getItem(NAME_KEY); return !saved || saved.trim().toLowerCase() === 'raahi' ? 'MaiBee' : saved } catch { return 'MaiBee' }
 }
 
 function checkInactivity() {
