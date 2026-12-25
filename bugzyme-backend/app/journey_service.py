@@ -38,7 +38,7 @@ def state(db, user, lock=False):
             upgrade_purpose_choices(row)
         return row
     profile = db.query(models.UserProfile).filter_by(user_id=user.id).first()
-    data = {"purpose_catalog_version": "journey-3", "identity": {"display_name": user.full_name or ""}, "introduction": {"bio": (user.bio or "")[:300]}, "purposes": {"selected": []}, "privacy": {}, "preferences": {"criteria": {}, "discovery": {"mode": "global", "verified_only": False}, "by_intent": {}}}
+    data = {"purpose_catalog_version": policy.CATALOG["version"], "identity": {"display_name": user.full_name or ""}, "introduction": {"bio": (user.bio or "")[:300]}, "purposes": {"selected": []}, "privacy": {}, "preferences": {"criteria": {}, "discovery": {"mode": "global", "verified_only": False}, "by_intent": {}}}
     if profile:
         data["welcome"] = {"theme": profile.era}
         data["identity"].update(date_of_birth=profile.date_of_birth.isoformat(), gender="non_binary" if profile.gender == "nonbinary" else profile.gender)
@@ -55,13 +55,16 @@ def upgrade_purpose_choices(row):
     selected = data.get("purposes", {}).get("selected", [])
     prefs = data.get("preferences", {})
     scoped = prefs.get("by_intent", {})
-    retired_scopes = {key: value for key, value in scoped.items() if key not in policy.PURPOSES or key == "travel" and data.get("purpose_catalog_version") != "journey-3"}
+    legacy_friendship = data.get("purpose_catalog_version") != policy.CATALOG["version"]
+    retired_scopes = {key: value for key, value in scoped.items() if key not in policy.PURPOSES or key == "friendship" and legacy_friendship or key == "travel" and data.get("purpose_catalog_version") not in {"journey-3", policy.CATALOG["version"]}}
     retired_fields = {key: value for key, value in data.get("lifestyle", {}).items() if key in policy.PROFESSIONAL_FIELDS}
-    if not (set(selected) & policy.RETIRED_PURPOSES or retired_scopes or retired_fields or "travel" in selected and data.get("purpose_catalog_version") != "journey-3"):
+    if not (set(selected) & policy.RETIRED_PURPOSES or retired_scopes or retired_fields or "friendship" in selected and legacy_friendship or "travel" in selected and data.get("purpose_catalog_version") not in {"journey-3", policy.CATALOG["version"]}):
         return False
-    data["purpose_catalog_version"] = "journey-3"
+    data["purpose_catalog_version"] = policy.CATALOG["version"]
     data["_retired_purpose_data"] = {"selected": selected, "preferences": retired_scopes, "private_fields": retired_fields}
     updated = list(dict.fromkeys(policy.canonical_purpose(p) for p in selected if p in policy.PURPOSES or p in policy.FRIENDSHIP_ALIASES | policy.TRAVEL_ALIASES))
+    if legacy_friendship:
+        updated = [purpose for purpose in updated if purpose != "friendship"]
     data["purposes"] = {**data.get("purposes", {}), "selected": updated}
     data["preferences"] = {**prefs, "by_intent": {key: value for key, value in scoped.items() if key in policy.PURPOSES and key not in retired_scopes}}
     data["lifestyle"] = {key: value for key, value in data.get("lifestyle", {}).items() if key not in policy.PROFESSIONAL_FIELDS}
@@ -87,7 +90,7 @@ def readiness(db, row, publication=False):
     if not row:
         return "Complete your profile setup"
     selected = set(row.data.get("purposes", {}).get("selected", []))
-    if row.data.get("purpose_update_pending") or selected - policy.PURPOSES or "travel" in selected and row.data.get("purpose_catalog_version") != "journey-3":
+    if row.data.get("purpose_update_pending") or selected - policy.PURPOSES or "friendship" in selected and row.data.get("purpose_catalog_version") != policy.CATALOG["version"] or "travel" in selected and row.data.get("purpose_catalog_version") not in {"journey-3", policy.CATALOG["version"]}:
         return "Review your simplified purpose choices and filters before publishing"
     identity = row.data.get("identity", {})
     try:
@@ -154,7 +157,7 @@ def own_response(db, user, row, reviewer=False):
     needs_government_id = not (government_review.get("decision") == "approve" and government_review.get("date_of_birth") == row.data.get("identity", {}).get("date_of_birth"))
     next_step = next((step for step in steps if step not in row.completed), "review")
     return {"revision": row.revision, "data": {key: value for key, value in row.data.items() if not key.startswith("_retired_")}, "completed": row.completed, "steps": steps, "next_step": next_step,
-        "purpose_update_message": "We have simplified connection choices. Conversation, company and learning now come under Friendship. Travel, adventures and activities share a separate option. Professional connections have been removed. Review your choices and filters before publishing again." if row.data.get("purpose_update_pending") else None,
+        "purpose_update_message": "Connection choices now separate Friendship & companionship from Conversation & learning. Travel, activities and partner-in-crime adventures share one option. Choose the type you want and review your filters before publishing again. Travel remains separate; professional connections are unavailable." if row.data.get("purpose_update_pending") else None,
         "needs_theme": not row.data.get("welcome", {}).get("theme"), "published": row.published and not readiness(db, row), "paused": row.paused,
         "can_publish": not reason, "government_id_required": needs_government_id, "eligibility_message": reason, "safety_state": row.safety_state,
         "content_status": row.content_status, "review_reason": row.review_reason, "is_reviewer": reviewer,
@@ -172,7 +175,7 @@ def add_event(db, user_id, action, purpose=None, candidate_id=None, priority=1, 
         if (existing.action, existing.purpose, existing.candidate_id, existing.priority) != (action, purpose, candidate_id, priority):
             raise HTTPException(409, "That submission ID was already used")
         return existing, True
-    event = models.JourneyEvent(id=event_id, user_id=user_id, candidate_id=candidate_id, purpose=purpose, priority=priority, action=action, details=details or {})
+    event = models.JourneyEvent(id=event_id, user_id=user_id, candidate_id=candidate_id, purpose=purpose, priority=priority, action=action, details={**(details or {}), "purpose_catalog_version": policy.CATALOG["version"]})
     db.add(event)
     db.flush()
     return event, False
@@ -220,7 +223,7 @@ def save(db, user, payload):
                 raise HTTPException(429, "You can change your discovery city once per hour. Worldwide is always available")
             add_event(db, user.id, "LOCATION_CHANGED")
     if payload.section == "purposes":
-        data["purpose_catalog_version"] = "journey-3"
+        data["purpose_catalog_version"] = policy.CATALOG["version"]
         before, after = set(policy.purposes(data)), set(clean.get("selected", []))
         if before - after:
             if not payload.confirm_scope_removal:
@@ -320,7 +323,7 @@ def pair_allowed(db, actor, target, context, priority=None):
     if not route or priority and route[0] != priority:
         return None
     target_contexts = policy.purposes(target.data)
-    reciprocal = [c for c in target_contexts if c == context or c in policy.SOCIAL and context in policy.SOCIAL or c in policy.ROMANTIC and context in policy.ROMANTIC]
+    reciprocal = [c for c in target_contexts if c == context or c in policy.ROMANTIC and context in policy.ROMANTIC]
     if route[0] == 2:
         reciprocal = ["friendship"]  # P2 is never a romantic/business contact permission.
     profile_a = db.info.get("journey_profiles", {}).get(actor.user_id) or db.query(models.UserProfile).filter_by(user_id=actor.user_id).first()
@@ -352,7 +355,7 @@ def discovery_rows(db, actor, context, priority, search=None):
     for event in db.query(models.JourneyEvent).filter(models.JourneyEvent.user_id == actor.user_id, models.JourneyEvent.candidate_id.is_not(None)).order_by(models.JourneyEvent.created_at, models.JourneyEvent.id):
         if event.action in {"HIDE_ALL", "BLOCK"}:
             hidden.add(event.candidate_id)
-        elif policy.canonical_purpose(event.purpose) == context and event.priority == priority:
+        elif (policy.canonical_purpose(event.purpose) == context or context in policy.SOCIAL and (event.purpose in policy.FRIENDSHIP_ALIASES or event.purpose == "friendship" and (event.details or {}).get("purpose_catalog_version") != policy.CATALOG["version"])) and event.priority == priority:
             if event.action in {"LIKE", "PASS", "PASS_GROUP", "MATCH", "UNMATCH"}:
                 decisions[event.candidate_id] = event
             elif event.action == "UNDO" and decisions.get(event.candidate_id) and decisions[event.candidate_id].action not in {"MATCH", "UNMATCH"}:

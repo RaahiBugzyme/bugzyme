@@ -57,7 +57,7 @@ def test_purpose_limit_exploring_and_private_scope_cleanup_policy():
     with pytest.raises(ValueError): p.validate_section('purposes', {'selected': ['dating', 'long_term', 'marriage', 'friendship']}, {})
     with pytest.raises(ValueError): p.validate_section('purposes', {'selected': []}, {}, complete=True)
     assert p.validate_section('purposes', {'selected': [], 'exploring_confirmed': True}, {}, complete=True)['selected'] == ['exploring']
-    assert {'skills'} <= p.relevant_lifestyle(['friendship'])
+    assert {'skills'} <= p.relevant_lifestyle(['friendship_online'])
     assert {'travel_style', 'travel_budget'} <= p.relevant_lifestyle(['travel'])
 
 
@@ -123,6 +123,7 @@ def ready(db, user, purpose='friendship'):
     db.add(photo); db.flush()
     db.add(models.JourneyPhotoReview(photo_id=photo.id, status='approved'))
     data = {'welcome': {'theme': 'genz'}, 'identity': {'display_name': user.full_name, 'date_of_birth': '1995-01-01', 'gender': 'female'}, 'introduction': {'bio': 'A reviewed introduction', 'languages': ['en']}, 'purposes': {'selected': [purpose]}, 'boundaries': {'romantic_genders': ['everyone']}, 'interests': {'interests': ['books']}, 'privacy': {}, 'preferences': {'criteria': {}, 'discovery': {'mode': 'global'}, 'by_intent': {}}}
+    data['purpose_catalog_version'] = p.CATALOG['version']
     row = models.JourneyState(user_id=user.id, data=data, completed=p.visible_steps(data), published=True, assured_dob=date(1995, 1, 1), verification_id=proof.id, safety_state='clear', content_status='approved', last_active_at=s.now())
     db.add(row); db.commit(); return row
 
@@ -149,7 +150,7 @@ def test_draft_idempotence_cross_session_and_conflict(client, people):
 
 def test_scope_removal_atomic_confirmation_and_private_retention(client, people):
     db, users = people; user = users[0]
-    assert patch(client, user, 'purposes', {'selected': ['dating', 'friendship']}, True).status_code == 200
+    assert patch(client, user, 'purposes', {'selected': ['dating', 'friendship_online']}, True).status_code == 200
     assert patch(client, user, 'lifestyle', {'skills': ['coding']}, True).status_code == 200
     assert patch(client, user, 'purposes', {'selected': ['dating']}, True).status_code == 409
     result = patch(client, user, 'purposes', {'selected': ['dating']}, True, confirm_scope_removal=True)
@@ -460,10 +461,12 @@ def test_retired_purposes_cannot_be_selected(client, people, retired):
     assert patch(client, users[0], 'purposes', {'selected': [retired]}, True).status_code == 422
 
 
-def test_catalog_has_six_options_with_separate_friendship_and_travel_filters():
-    assert p.PURPOSES == {'dating', 'long_term', 'marriage', 'friendship', 'travel', 'exploring'}
+def test_catalog_has_seven_options_with_separate_friendship_and_travel_filters():
+    assert p.PURPOSES == {'dating', 'long_term', 'marriage', 'friendship', 'friendship_online', 'travel', 'exploring'}
     fields = {item['field'] for item in p.catalog_for('friendship')}
-    assert {'communication', 'activities', 'skills'} <= fields
+    assert {'communication', 'activities'} <= fields
+    assert 'skills' not in fields
+    assert 'skills' in {item['field'] for item in p.catalog_for('friendship_online')}
     assert {'travel_style', 'travel_budget'} <= {item['field'] for item in p.catalog_for('travel')}
     assert not p.PROFESSIONAL_FIELDS & set(p.OPTIONS)
 
@@ -472,13 +475,14 @@ def test_saved_social_choices_merge_once_and_require_filter_review(client, peopl
     db, users = people; a = users[0]; row = ready(db, a)
     data = copy.deepcopy(row.data)
     data['purposes']['selected'] = ['travel', 'learning', 'conversation']
+    data['purpose_catalog_version'] = 'journey-2'
     common = {'age': {'mode': 'required', 'min': 25, 'max': 35}}
     old_scoped = {'travel': {'criteria': {'travel_style': {'mode': 'required', 'values': ['planned']}}}}
     data['preferences'].update(criteria=common, by_intent=old_scoped)
     row.data = data; db.commit()
     assert client.get('/api/v1/journey/discovery?purpose=travel', headers=headers(a)).status_code == 403
     response = client.get('/api/v1/journey', headers=headers(a)); assert response.status_code == 200
-    result = response.json(); assert result['data']['purposes']['selected'] == ['travel', 'friendship']
+    result = response.json(); assert result['data']['purposes']['selected'] == ['travel']
     assert result['published'] is False and result['can_publish'] is False and result['next_step'] == 'purposes'
     assert result['data']['preferences']['criteria'] == common
     assert result['data']['preferences']['by_intent'] == {}

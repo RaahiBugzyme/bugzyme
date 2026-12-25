@@ -8,7 +8,7 @@ from pathlib import Path
 CATALOG = json.loads((Path(__file__).resolve().parent / "resources/journey-catalog.json").read_text(encoding="utf-8"))
 PURPOSES = {p["id"] for p in CATALOG["purposes"]}
 ROMANTIC = {"dating", "long_term", "marriage"}
-SOCIAL = {"friendship"}
+SOCIAL = {"friendship", "friendship_online"}
 FRIENDSHIP_ALIASES = {"companionship", "conversation", "learning"}
 TRAVEL_ALIASES = {"partner_in_crime", "activities"}
 RETIRED_PURPOSES = FRIENDSHIP_ALIASES | TRAVEL_ALIASES | {"business"}
@@ -54,7 +54,7 @@ def relevant_lifestyle(selected):
         fields |= {"smoking", "drinking", "marital_status"}
     if set(selected) & {"long_term", "marriage"}:
         fields |= {"family_goals", "children", "diet", "pets", "profession", "education", "religion", "ethnicity", "height", "body_type"}
-    if "friendship" in selected:
+    if "friendship_online" in selected:
         fields |= {"skills"}
     if "travel" in selected:
         fields |= {"travel_interests", "travel_style", "travel_budget"}
@@ -232,7 +232,7 @@ def routes(first, second, context):
             return None
         related = first.get("boundaries", {}).get("allow_related_romance") is True and second.get("boundaries", {}).get("allow_related_romance") is True
         return (1, context) if context in bb or related and bb & ROMANTIC else None
-    if context in SOCIAL and bb & SOCIAL or context in bb:
+    if context in bb:
         return (1, context)
     privacy_a, privacy_b = first.get("privacy", {}), second.get("privacy", {})
     if context in SOCIAL | {"exploring"} and privacy_a.get("friendship_fallback") and privacy_b.get("friendship_discovery"):

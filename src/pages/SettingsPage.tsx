@@ -732,6 +732,7 @@ export function SettingsPage() {
         <h3 className="settings-group-title">Preferences, games & community</h3>
         <div className="settings-group-card">
           <Link to="/setup/preferences" className="settings-row clickable">Purpose-specific discovery filters</Link>
+          <Link to="/verification" className="settings-row clickable">Identity verification · College / office & government ID</Link>
             <Link to="/setup/privacy" className="settings-row clickable">Visibility, sharing & consent</Link>
             <Link to="/setup/location" className="settings-row clickable">Worldwide & city radius</Link>
             <Link to="/setup/review" className="settings-row clickable">Profile publication & review</Link>

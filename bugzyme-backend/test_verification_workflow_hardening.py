@@ -53,13 +53,13 @@ def _create_user(client):
         json={
             "username": f"verify_{suffix}",
             "email": email,
-            "password": "password123",
+            "password": "VerificationTest123!",
         },
     )
     assert registered.status_code == 201
     user_id = registered.json()["id"]
     logged_in = client.post(
-        "/login", data={"username": email, "password": "password123"}
+        "/login", data={"username": email, "password": "VerificationTest123!"}
     )
     assert logged_in.status_code == 200
     headers = {"Authorization": f"Bearer {logged_in.json()['access_token']}"}
@@ -96,6 +96,19 @@ def _submit_id(client, headers, id_type="id_govt"):
         files={"file": _png_file()},
         headers=headers,
     )
+
+
+def test_affiliation_and_government_can_be_pending_together(client_and_db, monkeypatch, tmp_path):
+    client, db = client_and_db
+    _, headers = _create_user(client)
+    reviewer_id, _ = _create_user(client)
+    _configure(monkeypatch, tmp_path, reviewer_ids=reviewer_id)
+    college = _submit_id(client, headers, "id_college")
+    assert college.status_code == 201, college.text
+    government = _submit_id(client, headers, "id_govt")
+    assert government.status_code == 201, government.text
+    assert _submit_id(client, headers, "id_work").status_code == 409
+    assert _submit_id(client, headers, "id_govt").status_code == 409
 
 
 def _decide(client, reviewer_headers, verification_id, decision="approve"):

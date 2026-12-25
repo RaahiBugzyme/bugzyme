@@ -5157,7 +5157,8 @@ async def _submit_verification_request(
         raise HTTPException(404, "Dating profile not found. Complete your profile first.")
 
     is_face = verification_type == "face"
-    already_approved = profile.is_face_verified if is_face else profile.is_id_verified
+    related_types = ({"face"} if is_face else {"id_govt"} if verification_type == "id_govt" else {"id_college", "id_work"})
+    already_approved = _latest_final_verification_status(db, current_user.id, frozenset(related_types)) == "passed"
     if verification_type == "id_govt":
         government = db.query(models.UserVerification).filter_by(user_id=current_user.id, verification_type="id_govt", status="passed").order_by(models.UserVerification.reviewed_at.desc()).first()
         review = _verification_details(government).get("review", {}) if government else {}
@@ -5165,7 +5166,6 @@ async def _submit_verification_request(
     if already_approved:
         raise HTTPException(409, "This verification type is already approved")
 
-    related_types = {"face"} if is_face else VERIFICATION_ID_TYPES
     pending = db.query(models.UserVerification.id).filter(
         models.UserVerification.user_id == current_user.id,
         models.UserVerification.verification_type.in_(related_types),

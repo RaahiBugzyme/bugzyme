@@ -22,7 +22,7 @@ export interface Candidate { user_id: number; name: string; age: number; photos:
 export type Feed = { profiles: Candidate[]; next_cursor: string | null; ranking: string; model_status: string }
 export type Connection = { id: number; candidate_id: number; name: string; purpose: string; status: string; incoming: boolean; chat_id: number | null; updated_at: string; super_like: boolean; opening_message_sent: boolean }
 export const romantic = new Set(['dating', 'long_term', 'marriage'])
-export const social = new Set(['friendship', 'exploring'])
+export const social = new Set(['friendship', 'friendship_online', 'exploring'])
 export const options = catalog.options as Record<string, string[]>
 export const languageLabels = catalog.language_labels as Record<string, string>
 export const text = (value: unknown) => typeof value === 'string' ? value : ''
@@ -60,7 +60,7 @@ export function relevantLifestyle(selected: string[]) {
   const fields = new Set(['values', 'lifestyle'])
   if (selected.some(v => romantic.has(v))) ['smoking', 'drinking', 'marital_status'].forEach(v => fields.add(v))
   if (selected.some(v => ['long_term', 'marriage'].includes(v))) ['family_goals', 'children', 'diet', 'pets', 'profession', 'education', 'religion', 'ethnicity', 'height', 'body_type'].forEach(v => fields.add(v))
-  if (selected.includes('friendship')) fields.add('skills')
+  if (selected.includes('friendship_online')) fields.add('skills')
   if (selected.includes('travel')) ['travel_interests', 'travel_style', 'travel_budget'].forEach(v => fields.add(v))
   return [...fields]
 }

@@ -9,6 +9,7 @@ const approved: VerificationStatus = { verifications: [], current_status: 'verif
 
 test('auth return path preserves internal destinations', () => {
   assert.equal(safeReturnPath('/conversations/42?from=matches'), '/conversations/42?from=matches')
+  assert.equal(postAuthenticationDestination(null, null, '/verification'), '/verification')
 })
 
 test('auth return path rejects external and protocol-relative destinations', () => {

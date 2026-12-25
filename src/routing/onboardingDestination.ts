@@ -22,6 +22,7 @@ export function postAuthenticationDestination(
 ) {
   if (!requestedPath) return '/setup/resume'
   const safePath = safeReturnPath(requestedPath)
+  if (safePath === '/verification') return safePath
   return ['/login', '/register', '/', '/verification', '/onboarding', '/onboarding/era', '/onboarding/situationship', '/onboarding/preferences', '/onboarding/profile'].includes(safePath)
     ? '/setup/resume'
     : safePath

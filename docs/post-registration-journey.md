@@ -2,7 +2,7 @@
 
 Source: `MaiBee_Post_Registration_to_Discovery_User_Stories.docx`, 22 December 2026. Registration/authentication remain in place. The existing era selector saves to the server; `/setup/resume` decides the first unfinished screen from the account draft.
 
-Purpose update (24 December 2026): the founder approved six choices: Dating, Long-term relationship, Marriage, Friendship/conversation/learning, Travel/adventure/activity partner and Exploring. This replaces the original separate social and professional purposes. Professional connections and their dedicated fields are removed. See [purpose consolidation](purpose-consolidation.md).
+Purpose update (25 December 2026): the founder approved seven choices: Dating, Long-term relationship, Marriage, Friendship & companionship, Conversation & learning, Travel/activities/partner in crime, and Exploring. Keep these familiar concepts without online/offline labels. Professional connections and their dedicated fields remain removed. See [purpose consolidation](purpose-consolidation.md).
 
 ## Scope and release boundaries
 

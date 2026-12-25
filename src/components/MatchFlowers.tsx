@@ -33,23 +33,24 @@ export function MatchFlowers() {
   useEffect(() => {
     if (!burst) return
     setVisible(true)
-    const timer = window.setTimeout(() => setVisible(false), 3600)
+    const timer = window.setTimeout(() => setVisible(false), 4600)
     return () => window.clearTimeout(timer)
   }, [burst])
   if (!visible) return null
   return <div key={burst} className="match-flower-celebration" aria-hidden="true">
     <div className="match-flower-bow"><BowIcon /></div>
     <svg className="match-flower-arrow" viewBox="0 0 24 150" fill="none">
-      <path d="M12 4V137M3 125 12 145 21 125M12 24 4 12M12 24 20 12" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M12 145V6M3 19 12 4 21 19M12 125 4 137M12 125 20 137" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
     {Array.from({ length: 24 }, (_, index) => {
       const angle = index * 2.39996
       const radius = 100 + (index % 5) * 34
       const style = {
         '--flower-x': `${Math.cos(angle) * radius}px`,
-        '--flower-y': `${Math.sin(angle) * radius + 100}px`,
+        '--flower-left': `${5 + (index * 37 % 90)}%`,
+        '--flower-y': `${Math.sin(angle) * 60}px`,
         '--flower-spin': `${index % 2 ? 240 : -240}deg`,
-        '--flower-delay': `${720 + (index % 6) * 45}ms`,
+        '--flower-delay': `${1050 + (index % 8) * 100}ms`,
         color: index % 3 === 0 ? 'var(--theme-text-accent)' : index % 2 ? 'var(--es)' : 'var(--ep)',
       } as CSSProperties
       return <svg key={index} className="match-flower" viewBox="0 0 24 24" style={style}>

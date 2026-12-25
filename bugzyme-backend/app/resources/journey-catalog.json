@@ -1,5 +1,5 @@
 {
-  "version": "journey-3",
+  "version": "journey-4",
   "steps": [
     "welcome",
     "identity",
@@ -49,22 +49,32 @@
     },
     {
       "id": "friendship",
-      "label": "Friendship, conversation & learning",
-      "description": "Find friends for conversations, everyday company, shared interests and learning together.",
+      "label": "Friendship & companionship",
+      "description": "Find friends for everyday company, shared interests and spending time together.",
       "themes": [
         "Bestie energy",
         "Find my people",
-        "Make friends"
+        "Friendship & company"
+      ]
+    },
+    {
+      "id": "friendship_online",
+      "label": "Conversation & learning",
+      "description": "Find someone to chat with, game with, share ideas and learn together.",
+      "themes": [
+        "Deep talks & shared interests",
+        "Chat, game & learn",
+        "Conversation & learning"
       ]
     },
     {
       "id": "travel",
-      "label": "Travel, adventure & activity partner",
-      "description": "Find a companion for trips, adventures, hobbies and shared activities.",
+      "label": "Travel, activities & partner in crime",
+      "description": "Find a partner in crime for trips, adventures, outings, hobbies and shared activities.",
       "themes": [
         "Side quests & adventures",
         "Travel & activity buddy",
-        "Travel & activity partner"
+        "Travel & adventure partner"
       ]
     },
     {
@@ -366,7 +376,6 @@
       "availability",
       "activities",
       "lifestyle",
-      "skills",
       "gender"
     ],
     "exploring": [
@@ -384,6 +393,14 @@
       "travel_interests",
       "travel_style",
       "travel_budget",
+      "gender"
+    ],
+    "friendship_online": [
+      "personality",
+      "humor",
+      "communication",
+      "availability",
+      "skills",
       "gender"
     ]
   },
