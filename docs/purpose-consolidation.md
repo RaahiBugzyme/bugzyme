@@ -20,7 +20,7 @@ Historical passes follow their corresponding group. Retired connection cards dis
 
 ## Current validation
 
-Frontend: 195 tests passed; TypeScript and production build passed. PostgreSQL-backed journey, seven-purpose discovery/acceptance/chat, verification and migration tests: 153 passed plus 22 subtests; one existing migration test skipped. Private evidence submissions are independently scoped to college/office and government ID, so both may await review together. The verified-only and adult-review gates remain enforced. Match acceptance triggers the upward arrow and falling-flower animation; ordinary screens use the bow-and-arrow symbol.
+Frontend: 196 tests passed; TypeScript and production build passed. PostgreSQL-backed journey, seven-purpose discovery/acceptance/chat, verification and migration tests: 154 passed plus 22 subtests; one existing migration test skipped. Private evidence submissions are independently scoped to college/office and government ID, so both may await review together. The verified-only and adult-review gates remain enforced. Match acceptance triggers the upward arrow and falling-flower animation; ordinary screens use the bow-and-arrow symbol.
 
 ## Earlier validation (24 December)
 
