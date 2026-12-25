@@ -27,7 +27,7 @@ function apiErrorMessage(error: unknown, fallback: string) {
     if (error.status === 401) return 'Your session expired. Sign in again to continue.'
     if (error.status === 403) return error.message || 'This action is not available for this conversation.'
     if (error.status === 404 || error.status === 410) return 'This match or conversation is no longer available.'
-    if (error.status === 429 || error.status === 503) return 'Raahi is busy right now. Please wait a moment and try again.'
+    if (error.status === 429 || error.status === 503) return 'MaiBee is busy right now. Please wait a moment and try again.'
     return error.message || fallback
   }
   return fallback
@@ -126,7 +126,7 @@ function MatchCelebrationModal({
         <p className="celebration-eyebrow">MUTUAL CONNECTION</p>
         <h2 className="celebration-title">It’s a Match! 🎉</h2>
         <p className="celebration-subtitle">
-          You and {match.name} connected on Raahi. Say hi and start the conversation!
+          You and {match.name} connected on MaiBee. Say hi and start the conversation!
         </p>
         <div className="celebration-clash" aria-hidden="true">
           <div
@@ -247,7 +247,7 @@ export function MatchesPage() {
   const eraModeLabel = generation === 'millennial' ? 'Millennial' : generation === 'zillenial' ? 'Zillenial' : 'Gen Z'
   const eraModeIcon = generation === 'millennial' ? '⚡' : generation === 'zillenial' ? '🎭' : '💀'
 
-  if (authLoading) return <LoadingState label="Checking your Raahi session…" />
+  if (authLoading) return <LoadingState label="Checking your MaiBee session…" />
 
   if (!user) {
     return <Navigate to="/login" replace />
@@ -380,7 +380,7 @@ export function MatchesPage() {
 }
 
 function MatchCard({ match }: { match: MatchItem }) {
-  const name = match.matched_user.full_name || match.matched_user.username || 'Raahi member'
+  const name = match.matched_user.full_name || match.matched_user.username || 'MaiBee member'
   const photo = match.photos?.[0] || match.matched_user.photo_url || match.matched_user.photos?.[0]
   return (
     <Card className="matches-card card-enter" style={{ padding: '18px 20px', borderRadius: 20 }}>
@@ -393,12 +393,12 @@ function MatchCard({ match }: { match: MatchItem }) {
         {match.age ? `, ${match.age}` : ''}
       </h3>
       <p className="matches-card-location" style={{ fontSize: '.8rem' }}>
-        {match.city ? `⌖ ${match.city}` : 'A verified Raahi connection'}
+        {match.city ? `⌖ ${match.city}` : 'A verified MaiBee connection'}
       </p>
       {match.compatibility_score_status === 'legacy_placeholder' && (
         <p className="matches-legacy-score" style={{ fontSize: '.74rem' }}>Compatibility score unavailable</p>
       )}
-      <p className="matches-card-note" style={{ fontSize: '.82rem', margin: '10px 0', lineHeight: 1.5 }}>{match.matched_user.bio || 'You both liked each other on Raahi.'}</p>
+      <p className="matches-card-note" style={{ fontSize: '.82rem', margin: '10px 0', lineHeight: 1.5 }}>{match.matched_user.bio || 'You both liked each other on MaiBee.'}</p>
       <div className="matches-card-actions" style={{ marginTop: 12, gap: 8 }}>
         <Link className="matches-outline-button" to={`/matches/${match.id}/details`} style={{ minHeight: 36, padding: '6px 12px', fontSize: '.78rem' }}>
           Details
@@ -432,19 +432,19 @@ export function MatchDetailPage() {
     else setLoading(false)
   }, [load, user])
 
-  if (authLoading) return <LoadingState label="Checking your Raahi session…" />
+  if (authLoading) return <LoadingState label="Checking your MaiBee session…" />
   if (!user) return <Navigate to="/login" replace />
 
   if (loading) return <LoadingState label="Loading match details…" />
   if (error) return <PageContainer className="matches-page"><PageError message={error} onRetry={() => void load()} /></PageContainer>
   if (!match) return <PageContainer className="matches-page"><PageError message="This match was not found." /></PageContainer>
-  const name = match.matched_user.full_name || match.matched_user.username || 'Raahi member'
+  const name = match.matched_user.full_name || match.matched_user.username || 'MaiBee member'
   const photo = match.photos?.[0] || match.matched_user.photo_url || match.matched_user.photos?.[0]
   return (
     <PageContainer className="matches-page page-enter">
       <Link className="matches-back-link" to="/matches"><span className="e e-swing">←</span> Back to matches</Link>
-      <Card className="match-detail-card card-enter"><span className="matches-detail-glow" aria-hidden="true" /><p className="integration-eyebrow">ACTIVE MUTUAL MATCH</p><Avatar name={name} photo={photo} /><h1>{name}{match.age ? `, ${match.age}` : ''}</h1><p className="match-detail-location">{match.city || 'Raahi member'}{match.era ? ` · ${match.era}` : ''}{match.vibe_tag ? ` · ${match.vibe_tag}` : ''}</p><span className="matches-status"><span className="e e-tada">✓</span> Verified connection</span>
-        <p className="match-detail-disclaimer">{match.matched_user.bio || 'You both liked each other on Raahi.'}</p>
+      <Card className="match-detail-card card-enter"><span className="matches-detail-glow" aria-hidden="true" /><p className="integration-eyebrow">ACTIVE MUTUAL MATCH</p><Avatar name={name} photo={photo} /><h1>{name}{match.age ? `, ${match.age}` : ''}</h1><p className="match-detail-location">{match.city || 'MaiBee member'}{match.era ? ` · ${match.era}` : ''}{match.vibe_tag ? ` · ${match.vibe_tag}` : ''}</p><span className="matches-status"><span className="e e-tada">✓</span> Verified connection</span>
+        <p className="match-detail-disclaimer">{match.matched_user.bio || 'You both liked each other on MaiBee.'}</p>
         {match.profile_alignment && <p className="matches-alignment-note">Profile alignment is {match.profile_alignment.score == null ? 'unavailable' : `${Math.round(match.profile_alignment.score)}%`}. This is not a prediction of relationship success.</p>}
         {match.compatibility_score_status === 'legacy_placeholder' && <p className="matches-alignment-note">The legacy compatibility value is a placeholder; no compatibility score is being shown.</p>}
         <div className="match-detail-actions"><Link className="matches-primary-button bpulse" to={`/conversations/${match.chat_id}`}>Open conversation</Link><Link className="matches-outline-button" to="/matches">Back to matches</Link></div>
@@ -516,7 +516,7 @@ export function ConversationsListPanel({ selectedChatId }: { selectedChatId?: nu
     }).sort((a, b) => (b.last_message?.id ?? 0) - (a.last_message?.id ?? 0))
   }, [chats, search])
 
-  if (authLoading) return <LoadingState label="Checking your Raahi session…" />
+  if (authLoading) return <LoadingState label="Checking your MaiBee session…" />
   if (!user) {
     return <Navigate to="/login" replace />
   }
@@ -630,7 +630,7 @@ function ConversationEmptyPanel() {
 export function ConversationsPage() {
   const { loading: authLoading } = useAuth()
 
-  if (authLoading) return <LoadingState label="Checking your Raahi session…" />
+  if (authLoading) return <LoadingState label="Checking your MaiBee session…" />
 
   return (
     <PageContainer className="matches-page conversations-page page-enter">
@@ -729,7 +729,7 @@ export function ConversationPage() {
   const chatId = Number(conversationId)
   const { user, loading: authLoading } = useAuth()
 
-  if (authLoading) return <LoadingState label="Checking your Raahi session…" />
+  if (authLoading) return <LoadingState label="Checking your MaiBee session…" />
   if (!user) {
     return <Navigate to="/login" replace />
   }
@@ -782,7 +782,7 @@ export function ConversationPage() {
 
   const partner = chat?.user
   const partnerUserId = partner?.id || match?.matched_user?.id || null
-  const partnerName = partner?.full_name || partner?.username || match?.matched_user.full_name || match?.matched_user.username || 'Raahi member'
+  const partnerName = partner?.full_name || partner?.username || match?.matched_user.full_name || match?.matched_user.username || 'MaiBee member'
   const partnerPhoto = partner?.photo_url || partner?.photos?.[0] || match?.photos?.[0] || match?.matched_user.photo_url || match?.matched_user.photos?.[0] || null
   const partnerInitial = initials(partnerName)
   const ringColor = 'var(--ep)'
@@ -975,7 +975,7 @@ export function ConversationPage() {
   }
 
   function handleCall() {
-    setCallNotice('Raahi voice & video calls are coming soon to your era!')
+    setCallNotice('MaiBee voice & video calls are coming soon to your era!')
     window.setTimeout(() => setCallNotice(null), 3500)
   }
 
@@ -1120,7 +1120,7 @@ export function ConversationPage() {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'message_reaction', chat_id: chatId, message_id: message.id, reaction: '❤️', request_id: crypto.randomUUID() }))
   }
 
-  if (authLoading) return <LoadingState label="Checking your Raahi session…" />
+  if (authLoading) return <LoadingState label="Checking your MaiBee session…" />
   if (!user) return <AuthGate />
   if (!validChatId) {
     return (
@@ -1381,7 +1381,7 @@ export function ConversationPage() {
         {showAiDrawer && (
           <div className="chat-ai-drawer" aria-live="polite">
             <div className="chat-ai-header">
-              <span className="chat-ai-title">✦ Raahi AI Assist</span>
+              <span className="chat-ai-title">✦ MaiBee AI Assist</span>
               <div className="chat-ai-actions">
                 <button type="button" className="chat-ai-tab" onClick={() => void runAi('suggestions')} disabled={aiBusy || !canUseExternalAi}>Suggestions</button>
                 <button type="button" className="chat-ai-tab" onClick={() => void runAi('coach')} disabled={aiBusy || !canUseExternalAi}>Coach</button>
@@ -1455,8 +1455,8 @@ export function ConversationPage() {
             <button
               type="button"
               className={`chat-composer-btn chat-ai-sparkle-btn${showAiDrawer ? ' active' : ''}${aiBusy ? ' busy' : ''}`}
-              title="Raahi AI Assist"
-              aria-label="Raahi AI Assist"
+              title="MaiBee AI Assist"
+              aria-label="MaiBee AI Assist"
               onClick={() => {
                 const next = !showAiDrawer
                 setShowAiDrawer(next)

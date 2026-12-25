@@ -133,7 +133,7 @@ export function LoginPage() {
     }
   }
 
-  if (loading || googleLoading) return <LoadingState label={googleLoading ? 'Signing in with Google…' : 'Checking your Raahi session…'} />
+  if (loading || googleLoading) return <LoadingState label={googleLoading ? 'Signing in with Google…' : 'Checking your MaiBee session…'} />
 
   if (user) return (
     <PageContainer className="matches-page matches-auth-page">
@@ -228,7 +228,7 @@ export function LoginPage() {
         </button>
 
         <p className="login-signup-copy">Don't have an account? <Link to="/register">Sign up</Link></p>
-        <Link className="matches-back-link login-back-link" to="/">Back to Raahi home</Link>
+        <Link className="matches-back-link login-back-link" to="/">Back to MaiBee home</Link>
       </Card>
     </PageContainer>
   )

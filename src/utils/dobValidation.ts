@@ -99,7 +99,7 @@ export function validateDateOfBirth(
   }
 
   if (age < 18) {
-    return { valid: false, error: 'You must be at least 18 years old to use Raahi.' }
+    return { valid: false, error: 'You must be at least 18 years old to use MaiBee.' }
   }
 
   return { valid: true, error: null }
@@ -122,7 +122,7 @@ export function mapApiValidationErrors(payload: unknown): ApiValidationMapping {
   if (typeof detail === 'string') {
     const lower = detail.toLowerCase()
     if (lower.includes('18') || lower.includes('at least')) {
-      fieldErrors.date_of_birth = 'You must be at least 18 years old to use Raahi.'
+      fieldErrors.date_of_birth = 'You must be at least 18 years old to use MaiBee.'
       generalMessage = fieldErrors.date_of_birth
     } else if (lower.includes('future')) {
       fieldErrors.date_of_birth = 'Date of birth cannot be in the future.'
@@ -159,7 +159,7 @@ export function mapApiValidationErrors(payload: unknown): ApiValidationMapping {
         const lower = rawMsg.toLowerCase()
         let mapped = 'Please enter a valid date of birth.'
         if (lower.includes('18') || lower.includes('at least')) {
-          mapped = 'You must be at least 18 years old to use Raahi.'
+          mapped = 'You must be at least 18 years old to use MaiBee.'
         } else if (lower.includes('future')) {
           mapped = 'Date of birth cannot be in the future.'
         } else if (lower.includes('1970')) {

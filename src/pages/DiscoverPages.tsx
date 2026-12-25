@@ -42,7 +42,7 @@ interface UnifiedCandidate {
 }
 
 function normalizeFeedProfile(feed: FeedProfile): UnifiedCandidate {
-  const name = feed.full_name || feed.username || 'Raahi member'
+  const name = feed.full_name || feed.username || 'MaiBee member'
   const era = (feed.era in eraLabels ? feed.era : 'genz') as GenerationId
   const initial = name.trim()[0]?.toUpperCase() ?? 'R'
   const ring = era === 'zillenial' ? '#f59e0b' : era === 'millennial' ? '#06b6d4' : '#a855f7'
@@ -320,7 +320,7 @@ export function DiscoverPage() {
   }, [refresh])
 
   if (authLoading) {
-    return <LoadingState label="Checking your Raahi session…" />
+    return <LoadingState label="Checking your MaiBee session…" />
   }
 
   if (!user) {
@@ -557,7 +557,7 @@ export function DiscoverPage() {
             <p className="celebration-subtitle">
               {matchedCandidate.isSuperLike
                 ? `You sent a Super Like to ${matchedCandidate.name}. You stand out in their deck!`
-                : `You and ${matchedCandidate.name} both liked each other on Raahi.`}
+                : `You and ${matchedCandidate.name} both liked each other on MaiBee.`}
             </p>
 
             <div className="celebration-clash" aria-hidden="true">
@@ -813,7 +813,7 @@ export function DiscoverProfilePage() {
     }
   }, [profileId])
 
-  if (authLoading) return <LoadingState label="Checking your Raahi session…" />
+  if (authLoading) return <LoadingState label="Checking your MaiBee session…" />
   if (!user) return <Navigate to="/login" replace />
   if (loading) return <LoadingState label="Loading profile details…" />
 
@@ -831,7 +831,7 @@ export function DiscoverProfilePage() {
     )
   }
 
-  const name = profile.full_name || profile.username || 'Raahi member'
+  const name = profile.full_name || profile.username || 'MaiBee member'
   const initial = name.trim()[0]?.toUpperCase() ?? 'R'
   const eraKey = profile.era || 'genz'
   const photos = profile.photos && profile.photos.length > 0
@@ -878,8 +878,8 @@ export function DiscoverProfilePage() {
                 </div>
                 <span className="discover-artwork-note">
                   {(profile as any).is_verified || ((profile as any).is_face_verified && (profile as any).is_id_verified)
-                    ? '✦ Verified Raahi Member'
-                    : '✦ Raahi Member'}
+                    ? '✦ Verified MaiBee Member'
+                    : '✦ MaiBee Member'}
                 </span>
               </div>
             )}

@@ -1,5 +1,5 @@
 /**
- * Geolocation utility for Raahi dating platform.
+ * Geolocation utility for MaiBee dating platform.
  *
  * Privacy Guarantees:
  * 1. User permission is requested only upon an explicit user action (e.g. clicking "Detect Location").

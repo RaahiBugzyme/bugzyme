@@ -18,5 +18,5 @@ assert scipy.linalg.norm(np.ones(3)) > 0
 assert 'torch' not in sys.modules and 'sentence_transformers' not in sys.modules
 print('Cloud-only package guard and numerical imports passed')
 catalog = json.loads((Path(__file__).resolve().parents[1] / 'app/resources/journey-catalog.json').read_text(encoding='utf-8'))
-assert {p['id'] for p in catalog['purposes']} == {'dating', 'long_term', 'marriage', 'friendship', 'travel', 'exploring'} and catalog['steps'], 'Journey catalog is missing from the backend build'
+assert {p['id'] for p in catalog['purposes']} == {'dating', 'long_term', 'marriage', 'friendship', 'friendship_online', 'travel', 'exploring'} and catalog['steps'], 'Journey catalog is missing from the backend build'
 print('Journey runtime catalog packaged')

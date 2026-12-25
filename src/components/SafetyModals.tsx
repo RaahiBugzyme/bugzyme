@@ -60,7 +60,7 @@ export function BlockConfirmationModal({
         <p className="safety-modal-desc">
           Are you sure you want to block <strong>{targetName}</strong>?
           {isMatchOrChat ? (
-            <> This will immediately <strong>unmatch</strong> you, close your conversation, and remove your mutual match. You will no longer see each other anywhere on Raahi.</>
+            <> This will immediately <strong>unmatch</strong> you, close your conversation, and remove your mutual match. You will no longer see each other anywhere on MaiBee.</>
           ) : (
             <> They will be permanently removed from your Discover deck and cannot message or view your profile.</>
           )}
@@ -162,7 +162,7 @@ export function ReportUserModal({
         </div>
 
         <p className="safety-modal-desc">
-          Your report is anonymous. Help keep Raahi safe by letting our moderation team know what happened.
+          Your report is anonymous. Help keep MaiBee safe by letting our moderation team know what happened.
         </p>
 
         <form onSubmit={e => void handleSubmit(e)}>

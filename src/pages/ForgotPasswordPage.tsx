@@ -321,7 +321,7 @@ export function ForgotPasswordPage() {
         <p className="login-signup-copy" style={{ marginTop: '20px' }}>
           Remembered your password? <Link to="/login">Sign in</Link>
         </p>
-        <Link className="matches-back-link login-back-link" to="/">Back to Raahi home</Link>
+        <Link className="matches-back-link login-back-link" to="/">Back to MaiBee home</Link>
       </Card>
     </PageContainer>
   )

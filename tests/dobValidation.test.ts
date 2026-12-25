@@ -69,7 +69,7 @@ test('DOB validation enforces minimum age of 18 with accurate birthday calculati
   for (const input of underageCases) {
     const result = validateDateOfBirth(input, refDate)
     assert.equal(result.valid, false, `Expected ${input} to be rejected as under 18`)
-    assert.equal(result.error, 'You must be at least 18 years old to use Raahi.')
+    assert.equal(result.error, 'You must be at least 18 years old to use MaiBee.')
   }
 
   // Exactly 18 or older cases
@@ -101,8 +101,8 @@ test('mapApiValidationErrors maps FastAPI 422 detail array to friendly field err
   }
 
   const result1 = mapApiValidationErrors(pydanticAgeError)
-  assert.equal(result1.fieldErrors.date_of_birth, 'You must be at least 18 years old to use Raahi.')
-  assert.equal(result1.generalMessage, 'You must be at least 18 years old to use Raahi.')
+  assert.equal(result1.fieldErrors.date_of_birth, 'You must be at least 18 years old to use MaiBee.')
+  assert.equal(result1.generalMessage, 'You must be at least 18 years old to use MaiBee.')
 
   const pydanticIsoError = {
     detail: [
@@ -139,7 +139,7 @@ test('mapApiValidationErrors maps string detail 422 gracefully without exposing 
   }
 
   const result = mapApiValidationErrors(stringAgeError)
-  assert.equal(result.fieldErrors.date_of_birth, 'You must be at least 18 years old to use Raahi.')
+  assert.equal(result.fieldErrors.date_of_birth, 'You must be at least 18 years old to use MaiBee.')
   assert.doesNotMatch(result.generalMessage, /422|Unprocessable/i)
 
   const emptyError = {
@@ -188,7 +188,7 @@ test('Exact 18th birthday boundary validation', () => {
   // Day before 18th birthday: 17 years and 364 days old: under 18!
   const turnsTomorrow = validateDateOfBirth('2008-11-20', refDate)
   assert.equal(turnsTomorrow.valid, false)
-  assert.equal(turnsTomorrow.error, 'You must be at least 18 years old to use Raahi.')
+  assert.equal(turnsTomorrow.error, 'You must be at least 18 years old to use MaiBee.')
 })
 
 test('DOB input CSS prevents overflow on mobile with box-sizing border-box and max-width 100%', async () => {

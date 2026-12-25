@@ -160,7 +160,7 @@ export function ProfilePage() {
   useEffect(() => {
     if (user || backendProfile) {
       const age = calculateAge(backendProfile?.date_of_birth)
-      const name = user?.full_name || user?.username || 'Raahi member'
+      const name = user?.full_name || user?.username || 'MaiBee member'
       const city = backendProfile?.city || ''
       const era = (backendProfile?.era || 'genz') as GenerationId
       const bio = backendProfile?.bio ?? user?.bio ?? ''
@@ -247,7 +247,7 @@ export function ProfilePage() {
       setErrors(previous => ({ ...previous, photos: `Your gallery can hold up to ${MAX_PHOTOS} photos.` }))
       return
     }
-    const preset = generatePresetPortrait(draft.name || 'Raahi', draft.era)
+    const preset = generatePresetPortrait(draft.name || 'MaiBee', draft.era)
     updateField('photos', [...draft.photos, preset])
     showToast('Added cosmic portrait! ✨')
   }
@@ -515,7 +515,7 @@ export function ProfilePage() {
             }}
           >
             <span>
-              👁 <strong>Public Card View:</strong> This is exactly how other Raahi members see your profile in Discover. Edit and settings controls are hidden.
+              👁 <strong>Public Card View:</strong> This is exactly how other MaiBee members see your profile in Discover. Edit and settings controls are hidden.
             </span>
             <button
               type="button"
@@ -662,7 +662,7 @@ export function ProfilePage() {
                       src={resolveMediaUrl(photo)}
                       alt={`Gallery view ${idx + 1}`}
                       onError={e => {
-                        e.currentTarget.src = generatePresetPortrait(viewProfile.name || 'Raahi', viewProfile.era)
+                        e.currentTarget.src = generatePresetPortrait(viewProfile.name || 'MaiBee', viewProfile.era)
                       }}
                     />
                     {idx === 0 && (
@@ -1165,7 +1165,7 @@ export function ProfilePage() {
           </div>
 
           <div className="profile-submit-row">
-            <p>Your profile data and photos are saved securely to your Raahi account.</p>
+            <p>Your profile data and photos are saved securely to your MaiBee account.</p>
             <div className="profile-submit-actions">
               <button type="button" className="profile-button quiet" onClick={cancelEdit} disabled={isSaving}>
                 Cancel
