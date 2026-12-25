@@ -55,7 +55,7 @@ export default function VerificationPage() {
   return <main className="journey-shell">
     <header className="journey-top"><Link to="/setup/review">← Profile review</Link><Link to="/settings">Settings</Link></header>
     <section className="journey-panel">
-      <p className="journey-eyebrow"><BowIcon /> A SAFER PLACE TO CONNECT</p><h1>Identity verification</h1>
+      <p className="journey-eyebrow"><BowIcon /> A SAFER PLACE TO CONNECT</p><h1>Identity verification</h1><p className="journey-notice">Final setup step before profile review. Your choices are already saved. Submit both IDs below, then continue to review; you can return while approval is pending.</p>
       <p>Add your college or office ID and one government ID for private review. Government ID confirms adult eligibility. Profile and photo approval remain separate.</p>
       {error && <p role="alert" className="journey-error">{error}</p>}{message && <p role="status" className="journey-notice">{message}</p>}{loading && <p role="status">Loading your verification status…</p>}
       {journey && status && !journey.data.identity.date_of_birth ? <Link to="/setup/identity">Complete your identity details first</Link> : journey && status && <>
@@ -74,7 +74,7 @@ export default function VerificationPage() {
         <details><summary>Optional photo verification</summary><p>A selfie review can add a photo-verification badge. It does not replace government-ID adult review or gallery photo approval.</p>{status.is_face_verified ? <p>Photo verification approved.</p> : face?.status === 'pending' ? <p>Selfie review pending.</p> : <>{fileField('face', 'Selfie')}<button disabled={unavailable || !files.face} onClick={() => void upload('face')}>Submit selfie for review</button></>}</details>
       </>}
       {progress > 0 && <progress max={100} value={progress} aria-label="Evidence upload progress" />}
-      <footer className="journey-footer"><button disabled={busy || loading} onClick={() => { setError(''); void reload() }}>Refresh status</button><Link to="/setup/review">Return to profile review →</Link></footer>
+      <footer className="journey-footer"><button disabled={busy || loading} onClick={() => { setError(''); void reload() }}>Refresh status</button><Link to="/setup/privacy">Back to privacy choices</Link><Link className="journey-primary" to="/setup/review">Continue to profile review</Link></footer>
     </section>
   </main>
 }

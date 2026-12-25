@@ -86,3 +86,6 @@ Live site: https://maibee-web.onrender.com. The designated reviewer can sign in 
 5. Stop the fixture server before running backend pytest. Generated access tokens, private evidence and screenshots remain in ignored `test-results/journey`.
 
 The fixture server creates uniquely named synthetic accounts only in the validated test DB; it does not publish sample accounts to production. The browser exercises real HTTP, uploaded image/evidence bytes and two-way chat; it does not intercept API responses.
+
+
+Verification navigation repair (2026-12-26): Privacy now continues to the explicit /setup/verification screen, followed by profile review. The existing /verification route remains available. Both college/office ID and government ID upload controls are retained. Review includes a prominent verification action and its Back button returns to verification. Verification evidence remains server-reviewed independently of saved questionnaire completion; no client completion flag grants approval. A successful draft save followed by pending eligibility or a rejected publish request shows a publication status message, without the generic retry-saving panel. Mobile and desktop browser checks cover the ordered flow, independent ID uploads, pending drafts, publication status changes, and the existing match animation. Frontend tests: 195 passed.

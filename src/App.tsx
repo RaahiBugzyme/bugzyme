@@ -37,6 +37,7 @@ export default function App() {
           <Route path="/verification" element={<RequireAuth><VerificationPage /></RequireAuth>} />
           <Route path="/onboarding" element={<RequireAuth><Navigate to="/onboarding/era" replace /></RequireAuth>} />
           <Route path="/onboarding/:step" element={<RequireAuth><Suspense fallback={null}><OnboardingPage /></Suspense></RequireAuth>} />
+          <Route path="/setup/verification" element={<RequireAuth><VerificationPage /></RequireAuth>} />
           <Route path="/setup/:step" element={<RequireAuth><JourneyPage /></RequireAuth>} />
           <Route element={<RequireAuth><IntegrationLayout /></RequireAuth>}>
             <Route path="/discover" element={<JourneyDiscoveryPage />} />
