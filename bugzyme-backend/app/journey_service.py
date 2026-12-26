@@ -132,10 +132,10 @@ def upload_requirements(db, row):
 def readiness(db, row, publication=False, browsing=False):
     if not row:
         return "Complete your profile setup"
-    if len(row.data.get("purposes", {}).get("selected", [])) != 1:
+    if not browsing and len(row.data.get("purposes", {}).get("selected", [])) != 1:
         return "Choose exactly one connection purpose before publishing"
     selected = set(row.data.get("purposes", {}).get("selected", []))
-    if row.data.get("purpose_update_pending") or selected - policy.PURPOSES or "friendship" in selected and row.data.get("purpose_catalog_version") != policy.CATALOG["version"] or "travel" in selected and row.data.get("purpose_catalog_version") not in {"journey-3", policy.CATALOG["version"]}:
+    if not browsing and (row.data.get("purpose_update_pending") or selected - policy.PURPOSES or "friendship" in selected and row.data.get("purpose_catalog_version") != policy.CATALOG["version"] or "travel" in selected and row.data.get("purpose_catalog_version") not in {"journey-3", policy.CATALOG["version"]}):
         return "Review your simplified purpose choices and filters before publishing"
     identity = row.data.get("identity", {})
     try:
@@ -145,7 +145,7 @@ def readiness(db, row, publication=False, browsing=False):
     except (ValueError, TypeError):
         return "An adult date of birth is required"
     profile = db.info.get("journey_profiles", {}).get(row.user_id) or db.query(models.UserProfile).filter_by(user_id=row.user_id).first()
-    if not profile or profile.date_of_birth != dob or not upload_requirements(db, row)["ready"]:
+    if not browsing and (not profile or profile.date_of_birth != dob or not upload_requirements(db, row)["ready"]):
         return "Upload any two: clear selfie, college / office ID, or government ID"
     if row.safety_state not in ({"clear", "pending"} if browsing else {"clear"}):
         return "Your account is awaiting a safety review"
