@@ -133,7 +133,7 @@ export function LoginPage() {
     }
   }
 
-  if (loading || googleLoading) return <LoadingState label={googleLoading ? 'Signing in with Google…' : 'Checking your MaiBee session…'} />
+  if (loading || googleLoading) return <LoadingState label={googleLoading ? 'Connecting to Google… MaiBee may take up to 90 seconds to wake up.' : 'Checking your MaiBee session…'} />
 
   if (user) return (
     <PageContainer className="matches-page matches-auth-page">

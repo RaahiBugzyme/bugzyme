@@ -88,8 +88,9 @@ function notifyUnauthorized() {
 }
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
-  // Only the health GET is retried. Credentials and other mutations are sent once.
-  if ((path === '/login' || path.startsWith('/api/v1/auth/password-reset/')) && init.method?.toUpperCase() === 'POST') {
+  // Wake the backend for every auth flow, including Google URL/capability GETs.
+  // Only health reads are retried; OAuth exchanges and sends are submitted once.
+  if (path === '/login' || path.startsWith('/api/v1/auth/')) {
     try {
       await waitForBackend(apiUrl('/health'))
     } catch (error) {

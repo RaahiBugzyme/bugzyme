@@ -196,3 +196,31 @@ test('resolveMediaUrl correctly formats backend relative paths, preserving exter
   assert.equal(resolveMediaUrl('data:image/png;base64,abc'), 'data:image/png;base64,abc')
   assert.equal(resolveMediaUrl('blob:http://localhost:5173/uuid'), 'blob:http://localhost:5173/uuid')
 })
+
+test('Google sign-in URL waits for backend readiness before requesting OAuth state', async () => {
+  const original = globalThis.fetch
+  const calls: string[] = []
+  globalThis.fetch = async (input) => {
+    calls.push(new URL(String(input)).pathname)
+    return Response.json(calls.length === 1 ? { status: 'ok' } : { authorization_url: 'https://accounts.google.com/authorize' })
+  }
+  try {
+    const result = await apiRequest<{ authorization_url: string }>('/api/v1/auth/google/url')
+    assert.match(result.authorization_url, /accounts.google.com/)
+    assert.deepEqual(calls, ['/health', '/api/v1/auth/google/url'])
+  } finally { globalThis.fetch = original }
+})
+
+test('OAuth callback is not replayed after a connection failure', async () => {
+  const original = globalThis.fetch
+  let posts = 0
+  globalThis.fetch = async (input, init) => {
+    if (String(input).endsWith('/health')) return Response.json({ status: 'ok' })
+    if (init?.method === 'POST') posts++
+    throw new TypeError('connection reset')
+  }
+  try {
+    await assert.rejects(apiRequest('/api/v1/auth/google/callback', { method: 'POST', body: JSON.stringify({ code: 'synthetic', state: 'synthetic' }) }), /MaiBee/)
+    assert.equal(posts, 1)
+  } finally { globalThis.fetch = original }
+})

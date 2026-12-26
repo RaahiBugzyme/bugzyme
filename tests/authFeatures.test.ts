@@ -68,6 +68,7 @@ test('sendPhoneOtp and verifyPhoneOtp call /api/v1/auth/phone endpoints with POS
   let observedUrls: string[] = []
   let observedBodies: any[] = []
   globalThis.fetch = async (input, init) => {
+    if (String(input).endsWith("/health")) return Response.json({ status: "ok" })
     const req = new Request(input, init)
     observedUrls.push(new URL(req.url).pathname)
     observedBodies.push(await req.json())
@@ -107,6 +108,7 @@ test('sendPasswordResetOtp and verifyPasswordResetOtp call /api/v1/auth/password
   let observedUrls: string[] = []
   let observedBodies: any[] = []
   globalThis.fetch = async (input, init) => {
+    if (String(input).endsWith("/health")) return Response.json({ status: "ok" })
     const req = new Request(input, init)
     if (req.method === 'GET' && new URL(req.url).pathname === '/health') return Response.json({ status: 'ok' })
     observedUrls.push(new URL(req.url).pathname)
@@ -138,6 +140,7 @@ test('sendPasswordResetLink and confirmPasswordResetLink call /api/v1/auth/passw
   let observedUrls: string[] = []
   let observedBodies: any[] = []
   globalThis.fetch = async (input, init) => {
+    if (String(input).endsWith("/health")) return Response.json({ status: "ok" })
     const req = new Request(input, init)
     if (req.method === 'GET' && new URL(req.url).pathname === '/health') return Response.json({ status: 'ok' })
     observedUrls.push(new URL(req.url).pathname)
@@ -212,6 +215,7 @@ test('email code and verification API contracts preserve intent and authenticati
   const original = globalThis.fetch
   const requests: { path: string; body: any }[] = []
   globalThis.fetch = async (input, init) => {
+    if (String(input).endsWith("/health")) return Response.json({ status: "ok" })
     const req = new Request(input, init)
     requests.push({ path: new URL(req.url).pathname, body: req.method === 'GET' || !init?.body ? null : await req.json() })
     return Response.json({ success: true, access_token: 'synthetic', sms_login: false })
