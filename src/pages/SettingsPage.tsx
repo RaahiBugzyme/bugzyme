@@ -1,3 +1,4 @@
+import { EmailOtpAuth } from '../components/EmailOtpAuth'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { resolveMediaUrl } from '../api/client'
@@ -833,6 +834,8 @@ export function SettingsPage() {
           )}
         </div>
       </div>
+
+      <div className="settings-group"><h3 className="settings-group-title">Email verification</h3><div className="settings-group-card"><EmailOtpAuth verification /></div></div>
 
       {/* 8. SECTION: ACCOUNT MANAGEMENT */}
       <div className="settings-group">

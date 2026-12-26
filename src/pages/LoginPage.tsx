@@ -1,3 +1,5 @@
+import { getMyDatingProfile } from '../api/datingProfile'
+import { EmailOtpAuth } from '../components/EmailOtpAuth'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AccountAccess } from '../components/AccountAccess'
@@ -20,11 +22,11 @@ const inFlightGoogleExchanges = new Map<string, Promise<{ access_token: string; 
 
 export function LoginPage() {
   const { user, loading, logout, loginWithToken } = useAuth()
-  const { refreshProfile } = useDatingProfile()
+  const { setProfile } = useDatingProfile()
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
 
-  const [authMethod, setAuthMethod] = useState<'email' | 'phone'>('email')
+  const [authMethod, setAuthMethod] = useState<'email' | 'phone' | 'email-otp'>('email')
   const [googleLoading, setGoogleLoading] = useState(false)
   const [googleError, setGoogleError] = useState('')
   const [routeError, setRouteError] = useState('')
@@ -33,15 +35,18 @@ export function LoginPage() {
   const requestedPath = searchParams.get('next')
 
   const resolveDestination = useCallback(async () => {
-    const currentProfile = await refreshProfile()
+    // The token is saved before React publishes the new user context.
+    const currentProfile = await getMyDatingProfile()
+    setProfile(currentProfile)
     return postAuthenticationDestination(currentProfile, null, requestedPath)
-  }, [refreshProfile, requestedPath])
+  }, [setProfile, requestedPath])
 
-  // Handle Google OAuth callback if returned with code & state
+  // Handle Google OAuth callback if returned with code & state.
+  // Publishing the signed-in user must not cancel the callback that is doing it.
   useEffect(() => {
     const code = searchParams.get('code')
     const state = searchParams.get('state')
-    if (!code || !state || user) return
+    if (!code || !state) return
 
     const exchangeKey = `${code}:${state}`
     let active = true
@@ -85,7 +90,7 @@ export function LoginPage() {
     })()
 
     return () => { active = false }
-  }, [searchParams, user, loginWithToken, resolveDestination, navigate])
+  }, [searchParams, loginWithToken, resolveDestination, navigate])
 
   useEffect(() => {
     if (loading || !user) return
@@ -189,9 +194,11 @@ export function LoginPage() {
           </button>
         </div>
 
+        <button type="button" className="matches-outline-button" onClick={() => setAuthMethod(authMethod === 'email-otp' ? 'email' : 'email-otp')}>{authMethod === 'email-otp' ? 'Use email and password' : 'Sign in with an email code'}</button>
+
         {googleError && <p className="chat-error" role="alert" style={{ margin: '8px 0' }}>{googleError}</p>}
 
-        {authMethod === 'email' ? (
+        {authMethod === 'email-otp' ? <EmailOtpAuth onSignedIn={afterLogin} /> : authMethod === 'email' ? (
           <AccountAccess onSignedIn={afterLogin} />
         ) : (
           <PhoneAuth

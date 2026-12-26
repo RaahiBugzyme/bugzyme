@@ -39,14 +39,15 @@ export function submitGoogleCallback(data: {
 export const loginWithGoogleCallback = submitGoogleCallback
 
 // Phone Registration & SMS OTP
-export function sendPhoneOtp(phoneNumber: string) {
+export function sendPhoneOtp(phoneNumber: string, intent: 'login' | 'register' = 'login') {
   return apiRequest<AuthMessageResult>('/api/v1/auth/phone/send-otp', {
     method: 'POST',
-    body: JSON.stringify({ phone_number: phoneNumber }),
+    body: JSON.stringify({ phone_number: phoneNumber, intent }),
   })
 }
 
 export function verifyPhoneOtp(data: {
+  intent?: 'login' | 'register'
   phone_number: string
   otp: string
   full_name?: string
@@ -99,4 +100,25 @@ export function deleteMyAccount() {
   return apiRequest<{ deleted: boolean; user_id: number }>('/me', {
     method: 'DELETE',
   })
+}
+
+
+export function getAuthCapabilities() {
+  return apiRequest<{ sms_login: boolean; sms_registration: boolean; sms_resend_cooldown_seconds: number; email: boolean }>('/api/v1/auth/capabilities')
+}
+
+export function sendEmailLoginOtp(email: string) {
+  return apiRequest<AuthMessageResult>('/api/v1/auth/email/login/send-otp', { method: 'POST', body: JSON.stringify({ email }) })
+}
+
+export function verifyEmailLoginOtp(email: string, otp: string) {
+  return apiRequest<AuthTokenResult>('/api/v1/auth/email/login/verify-otp', { method: 'POST', body: JSON.stringify({ email, otp }) })
+}
+
+export function sendEmailVerification() {
+  return apiRequest<AuthMessageResult>('/api/v1/auth/email/send-otp', { method: 'POST' })
+}
+
+export function verifyEmail(otp: string) {
+  return apiRequest<AuthMessageResult>('/api/v1/auth/email/verify-otp', { method: 'POST', body: JSON.stringify({ otp }) })
 }

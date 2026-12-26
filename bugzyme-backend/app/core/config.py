@@ -58,19 +58,26 @@ class Settings:
         "RAAHI_VERIFICATION_STORAGE_DIR", "storage/private_verification"
     )
 
-    # Email Service (SMTP)
-    SMTP_HOST: str = os.getenv("SMTP_HOST", "")
-    SMTP_PORT: int = _safe_int(os.getenv("SMTP_PORT", "587"), 587)
-    SMTP_USER: str = os.getenv("SMTP_USER", "")
-    SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "")
-    SMTP_FROM_EMAIL: str = os.getenv("SMTP_FROM_EMAIL", "noreply@raahi.app")
-    SMTP_FROM_NAME: str = os.getenv("SMTP_FROM_NAME", "Raahi Dating")
-    SMTP_USE_TLS: bool = _safe_bool(os.getenv("SMTP_USE_TLS"), True)
+    # HTTPS transactional email; SMTP is deliberately unsupported.
+    EMAIL_PROVIDER: str = os.getenv("EMAIL_PROVIDER", "brevo").strip().lower()
+    BREVO_API_KEY: str = os.getenv("BREVO_API_KEY", "")
+    BREVO_FROM_EMAIL: str = os.getenv("BREVO_FROM_EMAIL", "")
+    BREVO_FROM_NAME: str = os.getenv("BREVO_FROM_NAME", "MaiBee")
+    EMAIL_ENABLED: bool = _safe_bool(os.getenv("EMAIL_ENABLED"), True)
+    EMAIL_DAILY_LIMIT: int = max(0, min(_safe_int(os.getenv("EMAIL_DAILY_LIMIT"), 100), 250))
 
-    # SMS Service (Twilio)
+    SMS_PROVIDER: str = os.getenv("SMS_PROVIDER", "twilio_verify").strip().lower()
     TWILIO_ACCOUNT_SID: str = os.getenv("TWILIO_ACCOUNT_SID", "")
     TWILIO_AUTH_TOKEN: str = os.getenv("TWILIO_AUTH_TOKEN", "")
-    TWILIO_PHONE_NUMBER: str = os.getenv("TWILIO_PHONE_NUMBER", "")
+    TWILIO_VERIFY_SERVICE_SID: str = os.getenv("TWILIO_VERIFY_SERVICE_SID", "")
+    SMS_ENABLED: bool = _safe_bool(os.getenv("SMS_ENABLED"), False)
+    SMS_REGISTRATION_ENABLED: bool = _safe_bool(os.getenv("SMS_REGISTRATION_ENABLED"), False)
+    SMS_LOGIN_ENABLED: bool = _safe_bool(os.getenv("SMS_LOGIN_ENABLED"), False)
+    # Required in every mode: never send to unapproved destinations.
+    SMS_ALLOWED_RECIPIENTS: str = os.getenv("SMS_ALLOWED_RECIPIENTS", "")
+    SMS_TRIAL_CONFIRMED: bool = _safe_bool(os.getenv("SMS_TRIAL_CONFIRMED"), False)
+    SMS_DAILY_LIMIT: int = max(0, min(_safe_int(os.getenv("SMS_DAILY_LIMIT"), 10), 20))
+    SMS_RESEND_COOLDOWN_SECONDS: int = max(60, min(_safe_int(os.getenv("SMS_RESEND_COOLDOWN_SECONDS"), 60), 300))
 
 
 settings = Settings()
