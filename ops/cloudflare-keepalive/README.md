@@ -19,14 +19,18 @@ The first command is offline. The second makes read-only requests to production;
 
 ## Deploy once with account authorization
 
-Use Node 22 or newer. From this directory:
+This project pins **Wrangler 4.160.0**, whose launcher requires **Node 22.12.0 or newer**. The existing Node 22.17.0 is supported. Wrangler 4.177.0 raised its minimum to Node 22.19.0 and produced the earlier version error; do not upgrade the CLI independently without checking its Node requirement. No system Node or Render configuration change is needed.
+
+From this directory:
 
 ```powershell
-npm install
+npm ci
 npm run check:deploy
 npm run login
 npm run deploy
 ```
+
+If the old CLI is already installed, run `npm ci` once to replace it with the pinned compatible version before retrying. `npm test` runs the Worker probe checks.
 
 The login command opens Cloudflare's authorization page. Complete it in your own browser. Do not paste API tokens or login credentials into chat. If more than one account is available, select the intended account when Wrangler asks; do not deploy to an unrelated account. Keep the Workers Free plan. No domain or DNS change is required.
 
