@@ -1,0 +1,15 @@
+{
+  "name": "maibee-render-keepalive",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test worker.test.mjs",
+    "check:live": "node check-live.mjs",
+    "check:deploy": "wrangler deploy --dry-run --outdir .wrangler/dry-run",
+    "login": "wrangler login",
+    "deploy": "wrangler deploy",
+    "logs": "wrangler tail"
+  },
+  "devDependencies": { "wrangler": "4.177.0" }
+}

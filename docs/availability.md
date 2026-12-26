@@ -6,7 +6,7 @@ On 2026-12-23 the user required current and future released MaiBee functionality
 
 The user explicitly declined the paid-hosting proposal and requested GitHub code instead. Retain Free compute for **MaibeeWE** (`srv-dcgdtgrl550s73epjgrg`) and existing static frontend hosting. Use a five-minute best-effort GitHub availability monitor, safe cold-start retries and clear recovery behavior. Do not claim that this removes provider sleep or guarantees uninterrupted availability.
 
-No paid change has been applied or authorized. The saved Render API credential currently returns HTTP 401, so application deployment access must be restored. The recovery readiness fix is pushed as `abedc90` but has not been deployed. GitHub workflow changes can run independently of that Render credential.
+No paid change has been applied or authorized. Render deployment access was restored, and the recovery readiness fix and subsequent application changes have been deployed. The independent Cloudflare keep-alive code is prepared and tested, but Cloudflare account authorization is still required to activate its schedule. See [the Worker setup](../ops/cloudflare-keepalive/README.md).
 
 ## Required dependency coverage
 
@@ -24,7 +24,7 @@ No paid change has been applied or authorized. The saved Render API credential c
 
 ## Monitoring
 
-The `MaiBee uptime` GitHub workflow is active on `main`, configured every ten minutes, but recent recorded scheduled runs were hours apart. Preserve it as a health/CORS monitor; do not treat its cadence as an always-on guarantee. No new schedule or external messaging has been created by this availability review.
+The `MaiBee uptime` GitHub workflow is active on `main`, configured every five minutes, but recent recorded scheduled runs were hours apart. Its enablement variable is explicitly `true`, and manual run `51924844664` passed on 2026-12-26. Preserve it as a backup health/CORS monitor; do not treat its cadence as an always-on guarantee. The independent five-minute Cloudflare Worker remains pending account authorization and deployment. No external messaging is part of either monitor.
 
 Future releases should include a dependency inventory, meaningful regression coverage, protected/public route checks, storage and connection recovery checks, rollback information and explicit operational limitations. Production email or other external-message tests need an authorized recipient. Measure actual availability rather than promising 100% uptime.
 

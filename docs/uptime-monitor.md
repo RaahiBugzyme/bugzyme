@@ -6,7 +6,11 @@ The `MaiBee uptime` workflow requests backend health every five minutes (UTC min
 
 All site probes use GET or OPTIONS. They do not send emails, log in, upload files, read private members' data, mutate accounts, or change hosting plans. An enabled email configuration flag does not verify inbox delivery. These checks are availability signals, not end-to-end certification of every feature. New released features should add suitable safe availability checks and separate meaningful functional tests.
 
-GitHub scheduling is best-effort and may be delayed or dropped. Render Free sleep, restarts, quotas and upstream dependency failures remain possible; this does not guarantee uninterrupted availability. Keep bounded startup recovery in the application as well. The earlier recovery startup fix (`abedc90`) remains a separate frontend deployment, currently blocked by Render API authentication.
+GitHub scheduling is best-effort and may be delayed or dropped. Render Free sleep, restarts, quotas and upstream dependency failures remain possible; this does not guarantee uninterrupted availability. Keep bounded startup recovery in the application as well. The recovery startup fix and subsequent registration, branding and verification changes are deployed; Render deployment access is working.
+
+On 2026-12-26 the existing GitHub workflow was confirmed active, its enablement variable explicitly set to `true`, and manual run `51924844664` passed. Scheduled runs were still observed hours apart despite the five-minute expression, so the schedule alone cannot maintain continuous wakefulness.
+
+An independent Cloudflare Cron Worker is prepared in [ops/cloudflare-keepalive](../ops/cloudflare-keepalive/README.md). It uses a separate five-minute schedule and bounded, anonymous health/authentication-gate checks. Its nine offline tests and direct live probes passed. Cloudflare account authorization is still required before deployment; the new Cloudflare schedule must not be reported as active until it is deployed and a scheduled invocation is observed. GitHub remains enabled as a backup.
 
 Local tests: `python scripts/test_maibee_uptime.py` (requires PyYAML in the test environment). They execute the exact inline Python from the workflow and check cold-start retry, immediate configuration failure, public read-only probes, recovery CORS failure and authentication-gate failure. The deployed workflow itself uses Python standard-library modules only.
 

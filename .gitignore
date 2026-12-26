@@ -10,3 +10,6 @@ storage/attachments/
 node_modules/
 dist/
 test-results/
+.wrangler/
+.dev.vars
+.dev.vars.*
