@@ -190,6 +190,32 @@ def test_discovery_privacy_cursor_binding_and_fresh_block(client, people):
     assert client.get(url, headers=headers(a)).status_code == 409
 
 
+def test_pending_review_explicit_publication_discovery_and_restriction(client, people):
+    db, users = people
+    a, b = users[:2]
+    ready(db, a)
+    target = ready(db, b)
+    target.safety_state = target.content_status = 'pending'
+    target.published = False
+    for photo, review in s.photos(db, b.id):
+        review.status = 'pending'
+    db.commit()
+    feed_url = '/api/v1/journey/discovery?purpose=friendship'
+    assert client.get(feed_url, headers=headers(a)).json()['profiles'] == []
+    assert patch(client, b, 'review', {'confirmed': True}, True).status_code == 200
+    current = client.get('/api/v1/journey', headers=headers(b)).json()
+    published = client.post('/api/v1/journey/publish', headers=headers(b), json={'revision': current['revision']})
+    assert published.status_code == 200, published.text
+    cards = client.get(feed_url, headers=headers(a)).json()['profiles']
+    assert [card['user_id'] for card in cards] == [b.id]
+    assert cards[0]['review_pending'] is True
+    assert cards[0]['bio'] == cards[0]['photo_url'] == ''
+    db.expire_all()
+    db.get(models.JourneyState, b.id).safety_state = 'restricted'
+    db.commit()
+    assert client.get(feed_url, headers=headers(a)).json()['profiles'] == []
+
+
 def test_mutual_acceptance_before_chat_and_revoke_stops_chat(client, people):
     db, users = people; a, b = users[:2]
     ready(db, a); ready(db, b)

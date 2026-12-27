@@ -147,12 +147,10 @@ def readiness(db, row, publication=False, browsing=False):
     profile = db.info.get("journey_profiles", {}).get(row.user_id) or db.query(models.UserProfile).filter_by(user_id=row.user_id).first()
     if not browsing and (not profile or profile.date_of_birth != dob or not upload_requirements(db, row)["ready"]):
         return "Upload any two: clear selfie, college / office ID, or government ID"
-    if row.safety_state not in ({"clear", "pending"} if browsing else {"clear"}):
+    if row.safety_state not in {"clear", "pending"}:
         return "Your account is awaiting a safety review"
-    if row.content_status not in ({"approved", "pending"} if browsing else {"approved"}):
+    if row.content_status not in {"approved", "pending"}:
         return "Your profile introduction is awaiting moderation"
-    if not browsing and not photos(db, row.user_id, approved=True):
-        return "Add a primary photo and wait for photo approval"
     if not policy.purposes(row.data):
         return "Choose a purpose or confirm Exploring"
     if set(policy.purposes(row.data)) & policy.ROMANTIC and not row.data.get("boundaries", {}).get("romantic_genders"):
@@ -360,8 +358,9 @@ def card(db, actor_id, candidate, purpose, priority=1):
     if privacy.get("share_interests") and actor and actor.data.get("privacy", {}).get("share_interests"):
         shared = sorted(set(candidate.data.get("interests", {}).get("interests", [])) & set(actor.data.get("interests", {}).get("interests", [])))
     return {"user_id": candidate.user_id, "name": identity["display_name"], "age": policy.age(identity["date_of_birth"]), "social_profile": visible_social_profile(db, actor_id, candidate),
-        "photos": [photo.photo_url for photo, _ in approved], "photo_url": approved[0][0].photo_url,
-        "bio": candidate.data.get("introduction", {}).get("bio", ""), "prompt": candidate.data.get("introduction", {}).get("prompt", ""),
+        "photos": [photo.photo_url for photo, _ in approved], "photo_url": approved[0][0].photo_url if approved else "",
+        "bio": candidate.data.get("introduction", {}).get("bio", "") if candidate.content_status == "approved" else "", "prompt": candidate.data.get("introduction", {}).get("prompt", "") if candidate.content_status == "approved" else "",
+        "review_pending": candidate.safety_state == "pending" or candidate.content_status == "pending",
         "city": candidate.data.get("location", {}).get("public_city", "") if privacy.get("share_city") else None,
         "pronouns": identity.get("pronouns") if privacy.get("share_pronouns") else None,
         "languages": candidate.data.get("introduction", {}).get("languages", []) if privacy.get("share_languages") else [],
@@ -401,7 +400,7 @@ def pair_allowed(db, actor, target, context, priority=None, browsing=False):
 def discovery_rows(db, actor, context, priority, search=None):
     if context not in policy.purposes(actor.data):
         raise HTTPException(422, "Choose one of your selected purposes")
-    states = db.query(models.JourneyState).filter(models.JourneyState.user_id != actor.user_id, models.JourneyState.published.is_(True), models.JourneyState.paused.is_(False), models.JourneyState.safety_state == "clear", models.JourneyState.content_status == "approved", models.JourneyState.last_active_at > now() - timedelta(days=30), models.JourneyState.last_active_at <= now()).order_by(models.JourneyState.last_active_at.desc(), models.JourneyState.user_id).limit(20000).all()
+    states = db.query(models.JourneyState).filter(models.JourneyState.user_id != actor.user_id, models.JourneyState.published.is_(True), models.JourneyState.paused.is_(False), models.JourneyState.safety_state.in_(["clear", "pending"]), models.JourneyState.content_status.in_(["approved", "pending"]), models.JourneyState.last_active_at > now() - timedelta(days=30), models.JourneyState.last_active_at <= now()).order_by(models.JourneyState.last_active_at.desc(), models.JourneyState.user_id).limit(20000).all()
     ids = [s.user_id for s in states] + [actor.user_id]
     db.info["journey_profiles"] = {p.user_id: p for p in db.query(models.UserProfile).filter(models.UserProfile.user_id.in_(ids))}
     db.info["journey_proofs"] = {p.id: p for p in db.query(models.UserVerification).filter(models.UserVerification.id.in_([s.verification_id for s in states + [actor] if s.verification_id]))}

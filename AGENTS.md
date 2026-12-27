@@ -4,6 +4,8 @@ The user requires all released functionality, including future additions, to rem
 
 Hosting decision (2026-12-23): the user explicitly declined paid hosting and requested code-based GitHub automation. Keep this free-hosting constraint for future work; do not propose or apply a paid upgrade as an accepted decision. Use best-effort monitoring and application recovery, and state platform availability limits accurately.
 
+Discovery policy decision (2026-12-28): the user explicitly requested publication and discovery while safety review is pending. Completed setup, adult eligibility, two durable verification upload categories and member publication consent still apply. Label pending reviews; expose only approved photos and introduction text. Rejected/restricted accounts, blocks, paused profiles and mutual filters remain excluded. Do not automatically publish private drafts or mark pending identities verified.
+
 - Treat availability as a feature requirement across authentication/recovery, profiles/photos, discovery, connections/chat/voice, notifications, games, community and verification. Future released features inherit the same requirement.
 - Do not rely on GitHub scheduled wake-up requests as the sole availability mechanism. A passing health check does not establish that dependent features work.
 - Account for backend idle sleep, database suspension, provider credentials/sender validation/quotas, persistent media and background-job execution. State unresolved dependencies accurately.
