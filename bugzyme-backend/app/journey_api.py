@@ -211,7 +211,16 @@ def router(get_current_user, require_reviewer, secret, manager):
 
     @api.get("/photos/{photo_id}/content")
     def photo_content(photo_id: int, user=Depends(get_current_user), db: Session = Depends(get_db)):
-        photo, _ = require_photo(db, photo_id, user, staff=True)
+        photo = db.get(models.ProfilePhoto, photo_id)
+        profile = db.get(models.UserProfile, photo.profile_id) if photo else None
+        if not photo or not profile:
+            raise HTTPException(404, "Profile photo unavailable")
+        if profile.user_id != user.id and not is_reviewer(user):
+            target = db.get(models.JourneyState, profile.user_id)
+            actor = db.get(models.JourneyState, user.id)
+            review = db.get(models.JourneyPhotoReview, photo.id)
+            if not actor or not target or not service.photo_visible(review) or not any(service.pair_allowed(db, actor, target, scope, browsing=True) for scope in policy.purposes(actor.data)):
+                raise HTTPException(404, "Profile photo unavailable")
         asset = db.get(models.ProfilePhotoAsset, photo.id)
         if not asset:
             raise HTTPException(404, "The original photo is unavailable. Upload it again")

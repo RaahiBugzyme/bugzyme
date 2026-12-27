@@ -88,8 +88,8 @@ export default function VerificationPage() {
       {journey && <SocialProfileEditor journey={journey} disabled={busy || loading} onSaved={setJourney} />}
       <p className="verification-privacy">🔒 Documents stay private regardless of your social link visibility. Files are encrypted in storage, restricted to authorized reviewers, and removed under the retention policy.</p>
       {progress > 0 && <progress max={100} value={progress} aria-label="Evidence upload progress" />}
-      <p role="status">{requirements?.previously_verified ? 'Your previously approved verification is retained.' : (requirements?.count || 0) + ' of 2 required categories uploaded'}{ready ? ' · Ready to continue.' : ' · Choose any two categories.'}</p>
-      <footer className="journey-footer"><Link to="/setup/age">{"\u2190"} Age details</Link><button disabled={busy || loading} onClick={() => { setError(''); void reload() }}>Refresh status</button><button className="journey-primary" disabled={!ready || busy || loading} onClick={() => navigate(journey?.can_discover ? '/discover' : '/setup/resume')}>I'm real, let me in →</button></footer>
+      <p role="status">{requirements?.previously_verified ? 'Your previously approved verification is retained.' : journey?.review_on_hold ? 'Verification is optional while reviews are on hold.' : (requirements?.count || 0) + ' of 2 required categories uploaded'}{ready ? ' · Ready to continue.' : ' · Choose any two categories.'}</p>
+      <footer className="journey-footer"><Link to="/setup/age">{"\u2190"} Age details</Link><button disabled={busy || loading} onClick={() => { setError(''); void reload() }}>Refresh status</button><button className="journey-primary" disabled={(!ready && !journey?.review_on_hold) || busy || loading} onClick={() => navigate(journey?.can_discover ? '/discover' : '/setup/resume')}>I'm real, let me in →</button></footer>
     </section>
   </main>
 }

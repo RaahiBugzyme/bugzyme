@@ -12,6 +12,7 @@ export type JourneyData = Record<string, Section> & { preferences: Preferences }
 export type Photo = { id: number; url: string; primary: boolean; status: string; reason: string | null }
 export type CatalogField = { field: string; premium: boolean; enabled: boolean; reason: string | null; modes: Array<Criterion['mode']> }
 export interface Journey {
+  review_on_hold?: boolean;
   can_discover?: boolean;
   upload_requirements?: { categories: string[]; count: number; required: number; government_required: boolean; ready: boolean; previously_verified: boolean };
   revision: number; data: JourneyData; completed: string[]; steps: string[]; next_step: string; needs_theme: boolean;
@@ -21,7 +22,7 @@ export interface Journey {
   photos: Photo[]; cities: Array<{ id: string; label: string }>; location_source: string | null;
   purpose_update_message?: string | null;
 }
-export interface Candidate { review_pending?: boolean; social_profile?: SocialProfile | null; user_id: number; name: string; age: number; photos: string[]; photo_url: string; bio: string; prompt: string; city: string | null; pronouns: string | null; languages: string[]; availability: string[]; interests: string[]; shared_interests: string[]; purpose: string; priority: number; reason: string; photo_verified: boolean; distance_band?: string }
+export interface Candidate { review_pending?: boolean; verification_status?: 'verified' | 'pending' | 'not_submitted'; photo_review_status?: 'approved' | 'pending' | 'no_photo'; social_profile?: SocialProfile | null; user_id: number; name: string; age: number; photos: string[]; photo_url: string; bio: string; prompt: string; city: string | null; pronouns: string | null; languages: string[]; availability: string[]; interests: string[]; shared_interests: string[]; purpose: string; priority: number; reason: string; photo_verified: boolean; distance_band?: string }
 export type Feed = { profiles: Candidate[]; next_cursor: string | null; ranking: string; model_status: string }
 export type Connection = { social_profile?: SocialProfile | null; id: number; candidate_id: number; name: string; purpose: string; status: string; incoming: boolean; chat_id: number | null; updated_at: string; super_like: boolean; opening_message_sent: boolean }
 export const romantic = new Set(['dating', 'long_term', 'marriage'])

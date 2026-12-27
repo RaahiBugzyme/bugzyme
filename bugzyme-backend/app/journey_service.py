@@ -1,4 +1,5 @@
 """Persistent journey and non-ML discovery policy. V3.3 integration remains paused."""
+import os
 import hashlib
 import copy
 import json
@@ -89,6 +90,19 @@ def upgrade_purpose_choices(row):
     return True
 
 
+def review_on_hold():
+    """Temporary owner-requested policy; set RAAHI_REVIEW_HOLD=false to resume."""
+    return os.getenv("RAAHI_REVIEW_HOLD", "true").strip().lower() in {"true", "1", "yes"}
+
+
+def photo_visible(review):
+    return bool(review_on_hold() and (review is None or review.status in {"pending", "needs_review"}) or review and review.status == "approved")
+
+
+def discovery_photos(db, user_id):
+    return [(photo, review) for photo, review in photos(db, user_id) if photo_visible(review)]
+
+
 def photos(db, user_id, approved=False):
     if user_id in db.info.get("journey_photos", {}):
         rows = db.info["journey_photos"][user_id]
@@ -144,8 +158,10 @@ def readiness(db, row, publication=False, browsing=False):
             return "Adult verification is required"
     except (ValueError, TypeError):
         return "An adult date of birth is required"
+    if not browsing and not identity.get("display_name", "").strip():
+        return "Add your display name before publishing"
     profile = db.info.get("journey_profiles", {}).get(row.user_id) or db.query(models.UserProfile).filter_by(user_id=row.user_id).first()
-    if not browsing and (not profile or profile.date_of_birth != dob or not upload_requirements(db, row)["ready"]):
+    if not browsing and not review_on_hold() and (not profile or profile.date_of_birth != dob or not upload_requirements(db, row)["ready"]):
         return "Upload any two: clear selfie, college / office ID, or government ID"
     if row.safety_state not in {"clear", "pending"}:
         return "Your account is awaiting a safety review"
@@ -157,7 +173,9 @@ def readiness(db, row, publication=False, browsing=False):
         return "Choose your romantic boundaries"
     if row.paused:
         return "Your profile is paused"
-    if publication and set(policy.visible_steps(row.data)) - set(row.completed):
+    if publication and review_on_hold() and not row.data.get("review", {}).get("confirmed"):
+        return "Confirm your profile and privacy choices before publishing"
+    if publication and not review_on_hold() and set(policy.visible_steps(row.data)) - set(row.completed):
         return "Finish your profile review before publishing"
     return None
 
@@ -196,7 +214,7 @@ def own_response(db, user, row, reviewer=False):
     return {"revision": row.revision, "data": {key: value for key, value in row.data.items() if not key.startswith("_retired_")}, "completed": row.completed, "steps": steps, "next_step": next_step,
         "purpose_update_message": "Choose exactly one connection purpose to continue. Your previous choices and filters are saved privately; select the one you want and review your profile before publishing again." if row.data.get("single_purpose_update_pending") else "Connection choices now separate Friendship & companionship from Conversation & learning. Travel, activities and partner-in-crime adventures share one option. Choose the type you want and review your filters before publishing again. Travel remains separate; professional connections are unavailable." if row.data.get("purpose_update_pending") else None,
         "needs_theme": not row.data.get("welcome", {}).get("theme"), "published": row.published and not readiness(db, row), "paused": row.paused,
-        "can_publish": not reason, "government_id_required": needs_government_id, "eligibility_message": reason, "safety_state": row.safety_state,
+        "review_on_hold": review_on_hold(), "can_publish": not reason, "government_id_required": needs_government_id, "eligibility_message": reason, "safety_state": row.safety_state,
         "upload_requirements": uploads, "can_discover": not readiness(db, row, browsing=True),
         "content_status": row.content_status, "review_reason": row.review_reason, "is_reviewer": reviewer,
         "premium": is_premium, "dormant_preferences": dormant, "subscription_expired": bool(entitlement and not is_premium), "billing_available": False,
@@ -350,15 +368,18 @@ def card(db, actor_id, candidate, purpose, priority=1):
         raise HTTPException(404, "Profile unavailable")
     if readiness(db, candidate) or not candidate.published or not candidate.last_active_at or not timedelta(0) <= now() - candidate.last_active_at < timedelta(days=30) or block_exists(db, actor_id, candidate.user_id, fresh=True):
         raise HTTPException(404, "Profile unavailable")
-    approved = photos(db, candidate.user_id, approved=True)
+    approved = discovery_photos(db, candidate.user_id)
     identity = candidate.data["identity"]
     privacy = candidate.data.get("privacy", {})
     actor = db.get(models.JourneyState, actor_id)
     shared = []
     if privacy.get("share_interests") and actor and actor.data.get("privacy", {}).get("share_interests"):
         shared = sorted(set(candidate.data.get("interests", {}).get("interests", [])) & set(actor.data.get("interests", {}).get("interests", [])))
+    public_profile = db.info.get("journey_profiles", {}).get(candidate.user_id) or db.query(models.UserProfile).filter_by(user_id=candidate.user_id).first()
     return {"user_id": candidate.user_id, "name": identity["display_name"], "age": policy.age(identity["date_of_birth"]), "social_profile": visible_social_profile(db, actor_id, candidate),
-        "photos": [photo.photo_url for photo, _ in approved], "photo_url": approved[0][0].photo_url if approved else "",
+        "photos": [f"/api/v1/journey/photos/{photo.id}/content" for photo, _ in approved], "photo_url": f"/api/v1/journey/photos/{approved[0][0].id}/content" if approved else "",
+        "photo_review_status": "pending" if any(not review or review.status != "approved" for _, review in approved) else "approved" if approved else "no_photo",
+        "verification_status": "verified" if candidate.assured_dob and candidate.verification_id and candidate.safety_state == "clear" else "pending" if upload_requirements(db, candidate)["count"] else "not_submitted",
         "bio": candidate.data.get("introduction", {}).get("bio", "") if candidate.content_status == "approved" else "", "prompt": candidate.data.get("introduction", {}).get("prompt", "") if candidate.content_status == "approved" else "",
         "review_pending": candidate.safety_state == "pending" or candidate.content_status == "pending",
         "city": candidate.data.get("location", {}).get("public_city", "") if privacy.get("share_city") else None,
@@ -367,7 +388,7 @@ def card(db, actor_id, candidate, purpose, priority=1):
         "availability": candidate.data.get("communication", {}).get("availability", []) if privacy.get("share_availability") else [],
         "interests": candidate.data.get("interests", {}).get("interests", []) if privacy.get("share_interests") else [],
         "shared_interests": shared, "purpose": purpose, "priority": priority, "reason": "Shared interests" if shared else "Open to this connection",
-        "photo_verified": bool((db.info.get("journey_profiles", {}).get(candidate.user_id) or db.query(models.UserProfile).filter_by(user_id=candidate.user_id).first()).is_face_verified)}
+        "photo_verified": bool(public_profile and public_profile.is_face_verified)}
 
 
 def pair_allowed(db, actor, target, context, priority=None, browsing=False):

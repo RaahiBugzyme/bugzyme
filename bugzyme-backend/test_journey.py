@@ -124,6 +124,7 @@ def ready(db, user, purpose='friendship'):
     db.add(models.JourneyPhotoReview(photo_id=photo.id, status='approved'))
     data = {'welcome': {'theme': 'genz'}, 'identity': {'display_name': user.full_name, 'date_of_birth': '1995-01-01', 'gender': 'female'}, 'introduction': {'bio': 'A reviewed introduction', 'languages': ['en']}, 'purposes': {'selected': [purpose]}, 'boundaries': {'romantic_genders': ['everyone']}, 'interests': {'interests': ['books']}, 'privacy': {}, 'preferences': {'criteria': {}, 'discovery': {'mode': 'global'}, 'by_intent': {}}}
     data['purpose_catalog_version'] = p.CATALOG['version']
+    data['review'] = {'confirmed': True}
     row = models.JourneyState(user_id=user.id, data=data, completed=p.visible_steps(data), published=True, assured_dob=date(1995, 1, 1), verification_id=proof.id, safety_state='clear', content_status='approved', last_active_at=s.now())
     db.add(row); db.commit(); return row
 
@@ -209,7 +210,9 @@ def test_pending_review_explicit_publication_discovery_and_restriction(client, p
     cards = client.get(feed_url, headers=headers(a)).json()['profiles']
     assert [card['user_id'] for card in cards] == [b.id]
     assert cards[0]['review_pending'] is True
-    assert cards[0]['bio'] == cards[0]['photo_url'] == ''
+    assert cards[0]['bio'] == ''
+    assert cards[0]['photo_url'].endswith('/content')
+    assert cards[0]['photo_review_status'] == 'pending'
     db.expire_all()
     db.get(models.JourneyState, b.id).safety_state = 'restricted'
     db.commit()
@@ -241,7 +244,9 @@ def test_bilateral_hard_criteria_premium_unknowns_and_no_auto_relax(client, peop
     assert patch(client, a, 'preferences', {'criteria': {}, 'discovery': {'mode': 'global'}, 'by_intent': {'friendship': {'criteria': {'country': {'mode': 'required', 'values': ['India']}}}}}).status_code == 422
 
 
-def test_moderation_requires_bound_manually_reviewed_proof_and_revalidation(client, people):
+@pytest.mark.parametrize("hold", [True, False])
+def test_moderation_requires_bound_manually_reviewed_proof_and_revalidation(client, people, monkeypatch, hold):
+    monkeypatch.setenv("RAAHI_REVIEW_HOLD", str(hold).lower())
     db, users = people; a, reviewer = users[0], users[-1]; row = ready(db, a); h = headers(reviewer)
     assert client.post(f'/api/v1/journey/review/{a.id}', headers=h, json={'revision': row.revision, 'decision': 'approve', 'adult_age_confirmed': False, 'verification_id': row.verification_id, 'reason': 'Reviewed documents'}).status_code == 422
     approved = client.post(f'/api/v1/journey/review/{a.id}', headers=h, json={'revision': row.revision, 'decision': 'approve', 'adult_age_confirmed': True, 'verification_id': row.verification_id, 'reason': 'Reviewed documents'}); assert approved.status_code == 200, approved.text
@@ -249,7 +254,7 @@ def test_moderation_requires_bound_manually_reviewed_proof_and_revalidation(clie
     db.expire_all(); row = db.get(models.JourneyState, a.id); assert row.assured_dob is None and not row.published
     # The released browsing policy permits adult drafts while moderation is pending.
     assert client.get('/api/v1/journey/discovery?purpose=friendship', headers=headers(a)).status_code == 200
-    assert client.post('/api/v1/journey/publish', headers=headers(a), json={'revision': row.revision}).status_code == 403
+    assert client.post('/api/v1/journey/publish', headers=headers(a), json={'revision': row.revision}).status_code == (200 if hold else 403)
 
 
 def test_consents_timestamped_withdrawal_preserves_safety_decisions(client, people):
@@ -572,3 +577,36 @@ def test_adventure_activity_and_travel_merge_without_becoming_friendship(client,
     assert result['data']['purposes']['selected'] == []
     assert result['purpose_update_message'] and result['published'] is False
     assert client.get('/api/v1/journey', headers=headers(a)).json()['revision'] == result['revision']
+
+
+def test_review_hold_minimal_publication_pending_photo_access_and_block(client, people):
+    db, users = people
+    a, b = users[:2]
+    ready(db, a)
+    target = ready(db, b)
+    target.data = {**target.data, 'review': {'confirmed': True}}
+    target.completed = []
+    target.assured_dob = target.verification_id = None
+    target.safety_state = target.content_status = 'pending'
+    target.published = False
+    photo, review = s.photos(db, b.id)[0]
+    review.status = 'pending'
+    db.add(models.ProfilePhotoAsset(photo_id=photo.id, filename='pending.jpg', mime_type='image/jpeg', content=b'profile-photo-test-bytes'))
+    db.commit()
+    private_url = f'/api/v1/journey/photos/{photo.id}/content'
+    assert client.get(private_url, headers=headers(a)).status_code == 404
+    current = client.get('/api/v1/journey', headers=headers(b)).json()
+    assert current['review_on_hold'] is True
+    assert current['can_publish'] is True
+    published = client.post('/api/v1/journey/publish', headers=headers(b), json={'revision': current['revision']})
+    assert published.status_code == 200, published.text
+    cards = client.get('/api/v1/journey/discovery?purpose=friendship', headers=headers(a)).json()['profiles']
+    assert cards[0]['photo_url'] == private_url
+    assert cards[0]['photo_review_status'] == 'pending'
+    assert cards[0]['verification_status'] != 'verified'
+    image = client.get(private_url, headers=headers(a))
+    assert image.status_code == 200 and image.content == b'profile-photo-test-bytes'
+    assert client.get(private_url).status_code == 401
+    assert client.post('/api/v1/blocks', headers=headers(a), json={'blocked_id': b.id}).status_code in (200, 201)
+    assert client.get(private_url, headers=headers(a)).status_code == 404
+    assert client.get('/api/v1/journey/discovery?purpose=friendship', headers=headers(a)).json()['profiles'] == []
