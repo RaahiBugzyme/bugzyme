@@ -11,9 +11,9 @@ const fs = require('node:fs');
       const page = await context.newPage();
       const errors = []; page.on('pageerror', e => errors.push(e.message));
       const records = [];
-      let publishCalls = 0;
+      let publishCalls = 0; let publishSuccess = false;
       let eligible = false;
-      const journey = { revision: 1, data: { identity: { date_of_birth: '1995-01-01' }, purposes: { selected: ['dating'] }, preferences: {}, review: { confirmed: true } }, steps: ['privacy', 'review'], completed: ['privacy'], photos: [], cities: [], catalogs: { dating: [] }, government_id_required: true, can_publish: false, eligibility_message: 'Adult verification is awaiting an authorized review' };
+      const journey = { revision: 1, data: { identity: { date_of_birth: '1995-01-01' }, purposes: { selected: ['dating'] }, preferences: {}, review: { confirmed: true } }, steps: ['location', 'privacy', 'review'], completed: ['privacy'], photos: [], cities: [], catalogs: { dating: [] }, government_id_required: true, can_publish: false, eligibility_message: 'Adult verification is awaiting an authorized review' };
       await page.route('**/*', async route => {
         const url = new URL(route.request().url());
         if (url.hostname === '127.0.0.1' && url.port === '4192' && !url.pathname.startsWith('/api/') && url.pathname !== '/me' && url.pathname !== '/health') return route.continue();
@@ -22,7 +22,7 @@ const fs = require('node:fs');
         else if (url.pathname === '/api/v1/journey') {
           if (route.request().method() === 'PATCH') { const patch = route.request().postDataJSON(); journey.data[patch.section] = patch.value; journey.revision++; if (patch.complete && !journey.completed.includes(patch.section)) journey.completed.push(patch.section); }
           const categories = records.map(r => r.verification_type === 'id_govt' ? 'government' : r.verification_type === 'face' ? 'face' : 'affiliation'); const ready = new Set(categories).size >= 2; body = { ...journey, can_publish: eligible, can_discover: ready, upload_requirements: { categories, count: new Set(categories).size, ready, required: 2 } };
-        } else if (url.pathname === '/api/v1/journey/publish') { publishCalls++; return route.fulfill({ status: 403, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ detail: 'Review status changed; refresh status' }) }); }
+        } else if (url.pathname === '/api/v1/journey/publish') { publishCalls++; if (publishSuccess) { journey.published = true; return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ...journey, can_publish: true, can_discover: true }) }); } return route.fulfill({ status: 403, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ detail: 'Review status changed; refresh status' }) }); }
         else if (url.pathname === '/api/v1/journey/discovery') body = { profiles: [], next_cursor: null };
         else if (url.pathname === '/api/v1/verification/status') body = { verification_available: true, verifications: records, is_face_verified: false, is_id_verified: false, current_status: 'pending' };
         else if (url.pathname === '/api/v1/verification/id') {
@@ -61,6 +61,15 @@ const fs = require('node:fs');
       fs.mkdirSync('test-results/verification-match', { recursive: true });
       await page.screenshot({ path: `test-results/verification-match/verification-${theme}-${width}.png`, fullPage: true });
       await page.reload(); await page.getByRole('button', { name: /I'm real, let me in/ }).click(); await page.waitForURL('**/discover'); await page.getByRole('heading', { name: 'Discover your people' }).waitFor(); await page.goto('http://127.0.0.1:4192/setup/review');
+      const confirmation = page.getByRole('checkbox', { name: 'I have reviewed my profile and privacy choices' });
+      await confirmation.uncheck();
+      assert.equal(await page.getByRole('button', { name: 'Publish my profile' }).isDisabled(), true);
+      await page.getByText('Tick ?I have reviewed my profile and privacy choices?', { exact: false }).waitFor();
+      await confirmation.check();
+      await page.waitForFunction(() => ![...document.querySelectorAll('button')].find(b => b.textContent === 'Publish my profile')?.disabled);
+      const actionGap = await page.locator('.journey-action-group').evaluate(el => getComputedStyle(el).gap);
+      assert.equal(actionGap, '12px');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await page.getByRole('button', { name: 'Publish my profile' }).click();
       await page.getByText('Your profile draft is saved.', { exact: false }).waitFor();
       assert.equal(publishCalls, 0);
@@ -74,6 +83,19 @@ const fs = require('node:fs');
       assert.equal(await page.getByRole('button', { name: 'Retry saving' }).count(), 0);
       await page.getByRole('button', { name: /Back/, exact: false }).click();
       await page.waitForURL('**/setup/privacy');
+      publishSuccess = true;
+      await page.goto('http://127.0.0.1:4192/setup/review');
+      await page.getByRole('button', { name: 'Publish my profile' }).click();
+      await page.waitForURL('**/discover');
+      assert.equal(journey.published, true);
+      assert.equal(publishCalls, 2);
+      await page.goto('http://127.0.0.1:4192/setup/location');
+      const locationActions = page.locator('.journey-location-actions');
+      await locationActions.waitFor();
+      const hintBox = await locationActions.locator('small').first().boundingBox();
+      const saveBox = await page.getByRole('button', { name: 'Save location filters' }).boundingBox();
+      assert.ok(saveBox.y - hintBox.y - hintBox.height >= 15);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       await page.goto('http://127.0.0.1:4192/matches', { waitUntil: 'domcontentloaded' });
       await page.getByRole('heading', { name: 'Connections', exact: true }).waitFor();
       await page.evaluate(() => window.dispatchEvent(new CustomEvent('raahi:match-celebration', { detail: { chatId: 999 } })));
