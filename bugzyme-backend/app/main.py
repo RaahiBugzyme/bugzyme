@@ -1856,6 +1856,8 @@ def register_user(
     db.add(new_user)
 
     try:
+        from .journey_recommendations import enroll
+        enroll(db, new_user)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -2417,6 +2419,8 @@ def google_auth_callback(payload: schemas.GoogleCallbackRequest, db: Session = D
         )
         db.add(user)
         try:
+            from .journey_recommendations import enroll
+            enroll(db, user)
             db.commit()
             db.refresh(user)
         except IntegrityError:
@@ -2473,6 +2477,8 @@ def verify_phone_otp(payload: schemas.PhoneVerifyOtpRequest, db: Session = Depen
         )
         db.add(user)
         try:
+            from .journey_recommendations import enroll
+            enroll(db, user)
             db.commit()
             db.refresh(user)
         except IntegrityError:
@@ -4890,10 +4896,7 @@ def _latest_final_verification_status(
         .filter(
             models.UserVerification.user_id == user_id,
             models.UserVerification.verification_type.in_(verification_types),
-            or_(
-                models.UserVerification.status.in_(VERIFICATION_FINAL_STATUSES),
-                and_(models.UserVerification.status == "cancelled", models.UserVerification.details_json.contains('"withdrawn_by_owner": true')),
-            ),
+            models.UserVerification.status.in_(VERIFICATION_FINAL_STATUSES),
         )
         .order_by(
             models.UserVerification.reviewed_at.desc(),
@@ -5324,7 +5327,6 @@ def get_verification_status(
 @app.delete("/api/v1/verification/{verification_id}")
 def cancel_verification_request(
     verification_id: int,
-    withdraw: bool = Query(False),
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -5333,7 +5335,7 @@ def cancel_verification_request(
     record = db.query(models.UserVerification).filter(
         models.UserVerification.id == verification_id,
         models.UserVerification.user_id == current_user.id,
-        models.UserVerification.status.in_({"pending", "passed", "failed"} if withdraw else {"pending"}),
+        models.UserVerification.status == "pending",
     ).with_for_update().first()
     if not record:
         finalized = db.get(models.UserVerification, verification_id)
@@ -5355,33 +5357,17 @@ def cancel_verification_request(
     if not isinstance(audit, list):
         audit = []
     audit.append({
-        "event": "withdrawn" if withdraw else "cancelled",
+        "event": "cancelled",
         "actor_user_id": current_user.id,
         "occurred_at": now.isoformat(),
     })
     details["audit_events"] = audit
-    if withdraw:
-        details["withdrawn_by_owner"] = True
     record.status = "cancelled"
     record.reviewed_at = now
     _save_verification_details(record, details)
     db.flush()
     _recalculate_profile_verification_flags(db, current_user.id)
     _refresh_profile_verification_status(db, current_user.id)
-    if withdraw:
-        journey = db.get(models.JourneyState, current_user.id)
-        if journey and journey.verification_id == record.id:
-            journey.assured_dob = journey.verification_id = None
-            if journey.safety_state == "clear":
-                journey.safety_state = "pending"
-            journey.revision += 1
-        profile = db.query(models.UserProfile).filter_by(user_id=current_user.id).first()
-        if profile:
-            if record.verification_type == "face":
-                profile.is_face_verified = False
-            else:
-                profile.is_id_verified = False
-            profile.verification_status = "unverified"
     db.commit()
     _cleanup_finalized_verification_evidence(db, current_user.id)
     record = db.get(models.UserVerification, verification_id)

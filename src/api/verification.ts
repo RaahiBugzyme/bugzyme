@@ -43,7 +43,3 @@ export function submitIdVerification(
   form.append('file', file)
   return uploadForm<VerificationSubmission>('/api/v1/verification/id', form, onProgress)
 }
-
-export function removeVerification(id: number) {
-  return apiRequest<{ status: string; evidence_deletion_pending: boolean }>(`/api/v1/verification/${id}?withdraw=true`, { method: 'DELETE' })
-}

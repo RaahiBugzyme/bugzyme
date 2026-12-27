@@ -49,3 +49,57 @@ input, select, textarea { min-width:0; max-width:100%; }
   .profile-page .profile-heading-actions { flex-wrap:wrap; }
   .profile-page .profile-facts { grid-template-columns:minmax(0,1fr); }
 }
+
+/* Shared phone/tablet layout: readable forms, comfortable tap targets and safe edges. */
+@media (max-width: 768px) {
+  #root button { min-height:44px; touch-action:manipulation; }
+  #root :is(input:not([type=checkbox]):not([type=radio]):not([type=file]), select, textarea) { font-size:16px; }
+  .journey-shell { width:100%; max-width:560px; padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(28px + env(safe-area-inset-bottom,0px)); }
+  .journey-panel { padding:22px 18px; border-radius:22px; }
+  .journey-content { padding:20px 4px; }
+  .journey-panel p,.journey-content p { font-size:15px; line-height:1.65; }
+  .journey-panel .journey-primary,.journey-content .journey-primary { min-height:48px; padding:12px 16px; }
+  .journey-top a { display:inline-flex; align-items:center; min-height:44px; }
+  .journey-field { margin:20px 0; gap:10px; }
+  .journey-switch { min-height:44px; align-items:center; margin:16px 0; }
+  .journey-switch input { align-self:flex-start; margin-top:3px; }
+  .journey-footer { gap:12px; padding-top:20px; }
+  .journey-edit-links a { min-height:48px; display:flex; align-items:center; }
+  .journey-card-grid { gap:20px; }
+  .journey-preview>div { padding:18px; }
+  .journey-preview>img,.journey-preview>.journey-image-placeholder { height:auto; aspect-ratio:4/5; max-height:420px; }
+  .journey-photos img,.journey-photos .journey-image-placeholder { height:clamp(140px,35vw,220px); }
+  .journey-photos article>div { gap:10px; }
+  .journey-photos button { flex:1 1 auto; }
+  .journey-connection>div { width:100%; min-width:0; }
+  .journey-connection>div:last-child { gap:12px; }
+  .integration-dialog-backdrop { padding:16px; }
+  .integration-dialog { max-height:calc(100dvh - 32px); overflow-y:auto; padding:20px; }
+  .integration-drawer-close,.integration-dialog-close { min-width:44px; min-height:44px; }
+  .drawer-nav-item { min-height:48px; }
+  .compact-screen-nav a { min-height:44px; display:flex; align-items:center; justify-content:center; }
+  .chat-composer-btn,.chat-back-btn,.conversation-header-action,.chat-attach-button { min-width:44px; min-height:44px; }
+  .conversation-composer { gap:8px; flex-wrap:wrap; }
+  .conversation-composer-field { min-height:44px; }
+  .conversation-composer-field :is(input,textarea) { min-height:42px; }
+  .chat-reply-banner button { min-width:44px; min-height:44px; flex-shrink:0; }
+  .chat-notification-inbox,.chat-notification-toast { max-width:calc(100vw - 24px); right:12px; }
+}
+@media (max-width: 480px) {
+  .journey-card-grid { grid-template-columns:minmax(0,1fr); }
+  .journey-connection { padding:18px 14px; }
+  .journey-range { gap:12px; }
+  .journey-title-row { gap:12px; }
+  .journey-footer>button { flex:1 1 auto; margin-left:0; }
+  .journey-edit-links { gap:12px; }
+  .journey-card-actions { gap:12px; }
+}
+
+#root button{min-height:44px}
+@media(max-width:768px){#root .chat-message-actions button{min-height:46px;min-width:44px;transform:none}}
+
+#root .message-actions button{min-height:44px;min-width:44px}
+@media(prefers-reduced-motion:reduce){#root *,#root *::before,#root *::after{animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+.conversation-disclaimer{flex-wrap:wrap;gap:12px}.conversation-disclaimer p{flex:1 1 200px;min-width:0}.conversation-disclaimer .chat-remove-ended-btn{white-space:normal;min-width:0;flex:0 1 auto;max-width:100%}
+@media(prefers-reduced-motion:reduce){#root .message-row{animation:none!important;transform:none!important}}

@@ -18,7 +18,7 @@ SENSITIVE = {"religion", "ethnicity"}
 OPTIONS = CATALOG["options"]
 STEPS = CATALOG["steps"]
 CONSENT_VERSION = "journey-privacy-1"
-PRIVACY = {"share_interests", "share_distance", "share_city", "share_pronouns", "share_languages", "share_availability", "personalization", "training", "reminders", "religion_matching", "ethnicity_matching", "friendship_fallback", "friendship_discovery"}
+PRIVACY = {"share_profession", "share_education", "share_work", "share_company", "share_institute", "share_interests", "share_distance", "share_city", "share_pronouns", "share_languages", "share_availability", "personalization", "training", "reminders", "religion_matching", "ethnicity_matching", "friendship_fallback", "friendship_discovery"}
 
 
 def age(dob, today=None):
@@ -49,7 +49,7 @@ def visible_steps(data):
 
 
 def relevant_lifestyle(selected):
-    fields = {"values", "lifestyle"}
+    fields = {"values", "lifestyle", "profession", "education", "work", "company", "institute"}
     if set(selected) & ROMANTIC:
         fields |= {"smoking", "drinking", "marital_status"}
     if set(selected) & {"long_term", "marriage"}:
@@ -62,7 +62,7 @@ def relevant_lifestyle(selected):
 
 
 def catalog_for(purpose, premium=False):
-    fields = list(dict.fromkeys(["age", "languages", "interests", *CATALOG["catalog"][purpose], "country", "region", "city"]))
+    fields = list(dict.fromkeys(["age", "languages", "interests", *CATALOG["catalog"][purpose], "profession", "education", "country", "region", "city"]))
     return [{"field": key, "premium": key in PREMIUM, "enabled": (premium or key not in PREMIUM) and key not in SENSITIVE,
              "reason": "Sensitive matching is not released" if key in SENSITIVE else "Premium billing is not available" if key in PREMIUM and not premium else None,
              "modes": ["preferred", "required"] if key in {"age", "height"} else ["preferred", "required", "exclude"]} for key in fields]
@@ -173,7 +173,7 @@ def validate_section(section, value, data, premium=False, complete=False):
             if type(item) is not bool:
                 raise ValueError("Invalid privacy or consent choice")
         elif isinstance(item, str):
-            limits = {"display_name": 50, "bio": 300, "prompt": 300, "suggestion": 100, "pronouns": 40, "gender_description": 60, "timezone": 80}
+            limits = {"display_name": 50, "bio": 300, "prompt": 300, "suggestion": 100, "pronouns": 40, "gender_description": 60, "timezone": 80, "profession": 100, "education": 100, "work": 100, "company": 100, "institute": 100}
             if len(item) > limits.get(key, 100):
                 raise ValueError(f"{key.replace('_', ' ').title()} is too long")
             result[key] = item.strip()

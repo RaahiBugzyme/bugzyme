@@ -1,4 +1,4 @@
-"""Persistent journey and non-ML discovery policy. V3.3 integration remains paused."""
+"""Persistent Journey discovery with optional bundled new-member recommendations."""
 import os
 import hashlib
 import copy
@@ -341,6 +341,13 @@ def save(db, user, payload):
         else:
             profile.date_of_birth, profile.gender = date.fromisoformat(clean["date_of_birth"]), clean["gender"]
         user.full_name = clean["display_name"]
+    if payload.section == "lifestyle":
+        profile = db.query(models.UserProfile).filter_by(user_id=user.id).first()
+        if profile:
+            # Preserve the established profession/education schema used by the
+            # paused recommendation pipeline; saving does not activate ML.
+            profile.profession = clean.get("profession") or None
+            profile.education = clean.get("education") or None
     if payload.section == "welcome":
         profile = db.query(models.UserProfile).filter_by(user_id=user.id).first()
         if profile:
@@ -389,6 +396,7 @@ def card(db, actor_id, candidate, purpose, priority=1):
         "photo_review_status": "pending" if any(not review or review.status != "approved" for _, review in approved) else "approved" if approved else "no_photo",
         "verification_status": "verified" if candidate.assured_dob and candidate.verification_id and candidate.safety_state == "clear" else "pending" if upload_requirements(db, candidate)["count"] else "not_submitted",
         "bio": candidate.data.get("introduction", {}).get("bio", "") if candidate.content_status == "approved" else "", "prompt": candidate.data.get("introduction", {}).get("prompt", "") if candidate.content_status == "approved" else "",
+        "career": {key: candidate.data.get("lifestyle", {}).get(key, "") for key in ("profession", "education", "work", "company", "institute") if privacy.get("share_" + key) and candidate.data.get("lifestyle", {}).get(key)},
         "review_pending": candidate.safety_state == "pending" or candidate.content_status == "pending",
         "city": candidate.data.get("location", {}).get("public_city", "") if privacy.get("share_city") else None,
         "pronouns": identity.get("pronouns") if privacy.get("share_pronouns") else None,
@@ -486,6 +494,9 @@ def discovery_rows(db, actor, context, priority, search=None):
             if not policy.hard_criteria(search, values, premium(db, actor.user_id)):
                 continue
         candidates.append((target, route))
+    from .journey_recommendations import rank
+    recommendation_scores = rank(actor, candidates, career=premium(db, actor.user_id))
+    db.info["journey_recommendation_ranked"] = bool(recommendation_scores)
     def preference_order(item):
         target, route = item
         prefs = actor.data.get("preferences", {})
@@ -495,7 +506,7 @@ def discovery_rows(db, actor, context, priority, search=None):
         if location:
             attrs.update({k: location[k] for k in ("country", "region", "city")})
         satisfied = sum(1 for group in rules for key, rule in group.items() if rule["mode"] == "preferred" and key not in policy.SENSITIVE and (key not in policy.PREMIUM or premium(db, actor.user_id)) and policy.rule_matches(rule, attrs.get(key)) is True)
-        return route[0], -satisfied, -target.last_active_at.timestamp(), target.user_id
+        return route[0], -satisfied, -recommendation_scores.get(target.user_id, 50.0), -target.last_active_at.timestamp(), target.user_id
     candidates.sort(key=preference_order)
     fingerprint = hashlib.sha256(json.dumps([actor.revision, context, priority, search, [(s.user_id, s.revision, route) for s, route in candidates]], sort_keys=True).encode()).hexdigest()
     return candidates, fingerprint

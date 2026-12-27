@@ -654,16 +654,73 @@ def test_published_profile_four_photo_limit_delete_and_add(client, people):
     assert len(current['photos']) == 4 and current['published'] is True
 
 
-def test_owner_can_withdraw_completed_verification_without_losing_publication(client, people):
+
+
+def test_career_details_all_purposes_private_until_shared_and_premium_search(client, people):
     db, users = people
-    owner, other = users[:2]
-    row = ready(db, owner)
-    proof_id = row.verification_id
-    assert client.delete(f'/api/v1/verification/{proof_id}?withdraw=true', headers=headers(other)).status_code == 404
-    removed = client.delete(f'/api/v1/verification/{proof_id}?withdraw=true', headers=headers(owner))
-    assert removed.status_code == 200, removed.text
+    a, b = users[:2]
+    ready(db, a, 'exploring'); ready(db, b, 'exploring')
+    career = {'profession': 'Software Engineer', 'education': 'Bachelors in Engineering', 'work': 'Platform Lead', 'company': 'Example Company', 'institute': 'Example Institute'}
+    saved = patch(client, b, 'lifestyle', career, True)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()['data']['lifestyle'] == career
     db.expire_all()
-    row = db.get(models.JourneyState, owner.id)
-    assert row.verification_id is None and row.assured_dob is None
-    assert row.published is True
-    assert db.get(models.UserVerification, proof_id).status == 'cancelled'
+    stored = db.query(models.UserProfile).filter_by(user_id=b.id).one()
+    assert stored.profession == career['profession'] and stored.education == career['education']
+    feed_url = '/api/v1/journey/discovery?purpose=exploring'
+    assert client.get(feed_url, headers=headers(a)).json()['profiles'][0]['career'] == {}
+    assert patch(client, b, 'privacy', {'discoverable': True, 'share_profession': True, 'share_company': True}, True).status_code == 200
+    card = client.get(feed_url, headers=headers(a)).json()['profiles'][0]
+    assert card['career'] == {'profession': 'Software Engineer', 'company': 'Example Company'}
+    for purpose in p.PURPOSES:
+        assert set(career) <= p.relevant_lifestyle([purpose])
+        fields = {field['field']: field for field in p.catalog_for(purpose, False)}
+        assert fields['profession']['premium'] is True and fields['profession']['enabled'] is False
+        assert next(field for field in p.catalog_for(purpose, True) if field['field'] == 'profession')['enabled'] is True
+    filters = {'criteria': {}, 'discovery': {'mode': 'global'}, 'by_intent': {'exploring': {'criteria': {'profession': {'mode': 'required', 'values': ['software engineer']}}}}}
+    assert patch(client, a, 'preferences', filters, True).status_code == 422
+    db.add(models.JourneyEntitlement(user_id=a.id, expires_at=s.now()+timedelta(days=1), provider_reference='local-test-only'))
+    db.commit()
+    assert patch(client, a, 'preferences', filters, True).status_code == 200
+    assert len(client.get(feed_url, headers=headers(a)).json()['profiles']) == 1
+    filters['by_intent']['exploring']['criteria']['profession']['values'] = ['Architect']
+    assert patch(client, a, 'preferences', filters, True).status_code == 200
+    assert client.get(feed_url, headers=headers(a)).json()['profiles'] == []
+    assert patch(client, b, 'lifestyle', {**career, 'company': 'x'*101}, True).status_code == 422
+
+
+def test_new_registration_bundled_cohort_requires_personalization_consent(client, people):
+    from app.journey_recommendations import COHORT, enabled, rank
+    db, users = people
+    registered = client.post('/register', json={'username': 'newmodelmember', 'email': 'newmodelmember@example.test', 'password': 'NewMemberPassword123!'})
+    assert registered.status_code == 201, registered.text
+    row = db.get(models.JourneyState, registered.json()['id'])
+    assert row.data['recommendation_cohort'] == COHORT
+    assert enabled(row) is False
+    actor = ready(db, users[0], 'exploring')
+    target = ready(db, users[1], 'exploring')
+    assert rank(actor, [(target,(1,'exploring'))]) == {}
+    actor.data = {**actor.data, 'recommendation_cohort': COHORT, 'privacy': {'personalization': True}}
+    assert rank(actor, [(target,(1,'exploring'))]) == {}
+    target.data = {**target.data, 'privacy': {'personalization': True}}
+    scores = rank(actor, [(target,(1,'exploring'))])
+    assert target.user_id in scores and isinstance(scores[target.user_id], (int,float))
+    actor.data = {**actor.data, 'privacy': {'personalization': False}}
+    assert rank(actor, [(target,(1,'exploring'))]) == {}
+
+
+def test_bundled_recommendations_never_bypass_blocks_or_privacy(client, people):
+    from app.journey_recommendations import COHORT
+    db, users = people
+    a, b = users[:2]
+    actor, target = ready(db,a,'exploring'), ready(db,b,'exploring')
+    actor.data = {**actor.data, 'recommendation_cohort': COHORT, 'privacy': {'personalization':True}}
+    target.data = {**target.data, 'privacy': {'personalization':True}}
+    db.commit()
+    url='/api/v1/journey/discovery?purpose=exploring'
+    feed=client.get(url,headers=headers(a))
+    assert feed.status_code==200,feed.text
+    assert feed.json()['ranking']=='bundled_recommendations'
+    assert len(feed.json()['profiles'])==1
+    assert client.post('/api/v1/blocks',headers=headers(a),json={'blocked_id':b.id}).status_code in (200,201)
+    assert client.get(url,headers=headers(a)).json()['profiles']==[]

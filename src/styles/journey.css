@@ -10,3 +10,5 @@
 .journey-location-actions>button{max-width:100%;white-space:normal}
 .journey-footer{flex-wrap:wrap;row-gap:12px}
 @media(max-width:420px){.journey-action-group>*{flex:1 1 100%}}
+
+.journey-career{display:grid;gap:10px;margin:16px 0}.journey-career>div{display:grid;gap:3px;min-width:0}.journey-career dt{font-size:12px;color:#d7cfdf}.journey-career dd{margin:0;overflow-wrap:anywhere;font-size:15px}

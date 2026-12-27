@@ -20,3 +20,10 @@ test('seven grouped choices retain familiar names without online or offline labe
   assert.ok(relevantLifestyle(['friendship_online']).includes('skills'))
   assert.ok(!relevantLifestyle(['friendship_online']).includes('travel_style'))
 })
+
+
+test('career details are editable for every connection purpose', () => {
+  for (const purpose of catalog.purposes) {
+    for (const field of ['profession', 'education', 'work', 'company', 'institute']) assert.ok(relevantLifestyle([purpose.id]).includes(field))
+  }
+})

@@ -316,7 +316,7 @@ def router(get_current_user, require_reviewer, secret, manager):
         next_cursor = None
         if offset + limit < len(candidates):
             next_cursor = jwt.encode({"kind": "journey-cursor", "aud": "journey-discovery", "actor": actor.user_id, "fingerprint": fingerprint, "offset": offset + limit, "exp": service.now() + timedelta(minutes=15)}, secret, algorithm="HS256")
-        return {"profiles": cards, "next_cursor": next_cursor, "ranking": "explicit_filters", "model_status": "V3.3 integration paused"}
+        return {"profiles": cards, "next_cursor": next_cursor, "ranking": "bundled_recommendations" if db.info.get("journey_recommendation_ranked") else "explicit_filters", "model_status": "Bundled recommendations" if db.info.get("journey_recommendation_ranked") else "Explicit filters"}
 
     @api.get("/discovery")
     def discover(purpose: str = Query(max_length=24), priority: int = Query(default=1, ge=1, le=2), limit: int = Query(default=12, ge=1, le=100), cursor: str | None = Query(default=None, max_length=3000), user=Depends(get_current_user), db: Session = Depends(get_db)):
