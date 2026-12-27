@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { fetchJourney, type Journey } from '../api/journey'
-import { getVerificationStatus, submitIdVerification, submitFaceVerification, type VerificationStatus } from '../api/verification'
+import { getVerificationStatus, removeVerification, submitIdVerification, submitFaceVerification, type VerificationStatus } from '../api/verification'
 import { BowIcon } from '../components/MatchFlowers'
 import { SocialProfileEditor } from '../components/SocialProfile'
 import '../styles/journey.css'
@@ -45,7 +45,7 @@ export default function VerificationPage() {
       else await submitIdVerification(kind === 'government' ? 'id_govt' : idType, selected, setProgress)
       setFiles(previous => ({ ...previous, [kind]: undefined }))
       setMessage('Upload saved privately. Manual document review is currently deferred; this does not award a verified badge.')
-      await reload()
+      await reload(); setReplacing(null)
     } catch (e) { setError(e instanceof Error ? e.message : 'Upload failed. Your selected file is ready to retry.') }
     finally { setBusy(false); setProgress(0) }
   }
@@ -53,6 +53,7 @@ export default function VerificationPage() {
   const ready = requirements?.ready === true
   const hasIdentity = Boolean(journey?.completed.includes('identity'))
   const unavailable = busy || loading || !hasIdentity || !status?.verification_available
+  const [replacing, setReplacing] = useState<Evidence | null>(null)
   const recordFor = (types: string[]) => status?.verifications.find(record => types.includes(record.verification_type))
   const fileField = (kind: Evidence, title: string) => <label className="verification-dropzone">
     <span aria-hidden="true">{kind === 'face' ? '📷' : '📄'}</span>
@@ -65,7 +66,7 @@ export default function VerificationPage() {
     const submitted = requirements?.categories.includes(kind)
     return <section className="verification-card" aria-labelledby={kind + '-title'}>
       <h2 id={kind + '-title'}>{title} {submitted && <span className="verification-saved">✓ Uploaded</span>}</h2><p>{description}</p>
-      {submitted ? <p role="status">{kind === 'government' ? 'Government ID' : kind === 'face' ? 'Selfie' : 'College / office ID'} saved privately. {record?.status === 'passed' ? 'Approved.' : 'Document review deferred.'}</p> : <>
+      {submitted && <p role="status">{kind === 'government' ? 'Government ID' : kind === 'face' ? 'Selfie' : 'College / office ID'} saved privately. {record?.status === 'passed' ? 'Approved.' : 'Document review deferred.'}</p>}{submitted && <div className="journey-action-group"><button disabled={unavailable} onClick={() => setReplacing(kind)}>Replace upload</button>{record && <button disabled={unavailable} onClick={async () => { if (!window.confirm('Remove this private verification upload? Any verification based on it will be withdrawn.')) return; setBusy(true); setError(''); try { const removed = await removeVerification(record.id); await reload(); setMessage(removed.evidence_deletion_pending ? 'Upload withdrawn. Evidence cleanup is pending.' : 'Private upload removed. You can add another at any time.'); setReplacing(null) } catch (e) { setError(e instanceof Error ? e.message : 'Could not remove the upload.') } finally { setBusy(false) } }}>Remove upload</button>}</div>}{(!submitted || replacing === kind) && <>
         {record?.status === 'failed' && <p className="journey-notice">The previous upload is no longer eligible. Please upload a fresh document.</p>}
         {fileField(kind, kind === 'affiliation' ? idType === 'id_work' ? 'Office ID' : 'College ID' : kind === 'face' ? 'Selfie' : 'Government ID')}
         <button className="journey-primary" disabled={unavailable || !files[kind]} onClick={() => void upload(kind)}>{kind === 'affiliation' ? 'Submit college / office ID' : kind === 'government' ? 'Submit government ID' : 'Submit selfie'}</button>

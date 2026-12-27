@@ -251,7 +251,7 @@ def test_moderation_requires_bound_manually_reviewed_proof_and_revalidation(clie
     assert client.post(f'/api/v1/journey/review/{a.id}', headers=h, json={'revision': row.revision, 'decision': 'approve', 'adult_age_confirmed': False, 'verification_id': row.verification_id, 'reason': 'Reviewed documents'}).status_code == 422
     approved = client.post(f'/api/v1/journey/review/{a.id}', headers=h, json={'revision': row.revision, 'decision': 'approve', 'adult_age_confirmed': True, 'verification_id': row.verification_id, 'reason': 'Reviewed documents'}); assert approved.status_code == 200, approved.text
     assert patch(client, a, 'identity', {'display_name': 'Alice', 'date_of_birth': '1996-01-01', 'gender': 'female'}, True).status_code == 200
-    db.expire_all(); row = db.get(models.JourneyState, a.id); assert row.assured_dob is None and not row.published
+    db.expire_all(); row = db.get(models.JourneyState, a.id); assert row.assured_dob is None and row.published is hold
     # The released browsing policy permits adult drafts while moderation is pending.
     assert client.get('/api/v1/journey/discovery?purpose=friendship', headers=headers(a)).status_code == 200
     assert client.post('/api/v1/journey/publish', headers=headers(a), json={'revision': row.revision}).status_code == (200 if hold else 403)
@@ -610,3 +610,60 @@ def test_review_hold_minimal_publication_pending_photo_access_and_block(client, 
     assert client.post('/api/v1/blocks', headers=headers(a), json={'blocked_id': b.id}).status_code in (200, 201)
     assert client.get(private_url, headers=headers(a)).status_code == 404
     assert client.get('/api/v1/journey/discovery?purpose=friendship', headers=headers(a)).json()['profiles'] == []
+
+
+def test_saved_visibility_enables_final_page_auto_publish_and_live_edits(client, people):
+    db, users = people
+    user = users[0]
+    row = ready(db, user)
+    row.published = False
+    row.data = {**row.data, 'review': {'confirmed': False}}
+    db.commit()
+    assert patch(client, user, 'privacy', {'discoverable': True}, True).status_code == 200
+    current = client.get('/api/v1/journey', headers=headers(user)).json()
+    assert current['auto_publish_ready'] is True
+    published = client.post('/api/v1/journey/publish', headers=headers(user), json={'revision': current['revision']})
+    assert published.status_code == 200 and published.json()['published'] is True
+    for section, value in [('welcome', {'theme': 'millennial'}), ('interests', {'interests': ['books']}), ('introduction', {'bio': 'My updated introduction', 'languages': ['en']}), ('preferences', {'criteria': {}, 'discovery': {'mode': 'global'}, 'by_intent': {}})]:
+        changed = patch(client, user, section, value, True)
+        assert changed.status_code == 200, changed.text
+        assert changed.json()['published'] is True
+    hidden = patch(client, user, 'privacy', {'discoverable': False}, True)
+    assert hidden.status_code == 200
+    assert hidden.json()['auto_publish_ready'] is False
+    assert hidden.json()['paused'] is True
+    assert client.post('/api/v1/journey/publish', headers=headers(user), json={'revision': hidden.json()['revision']}).status_code == 403
+
+
+def test_published_profile_four_photo_limit_delete_and_add(client, people):
+    db, users = people
+    user = users[0]
+    ready(db, user)
+    image = Image.new('RGB', (30, 30), 'purple')
+    output = io.BytesIO(); image.save(output, 'PNG')
+    def upload():
+        return client.post('/api/v1/journey/photos', headers=headers(user), files={'file': ('photo.png', output.getvalue(), 'image/png')})
+    for _ in range(3):
+        assert upload().status_code == 201
+    assert upload().status_code == 422
+    photos = client.get('/api/v1/journey', headers=headers(user)).json()['photos']
+    assert len(photos) == 4
+    assert client.delete(f"/api/v1/journey/photos/{photos[0]['id']}", headers=headers(user)).status_code == 200
+    assert upload().status_code == 201
+    current = client.get('/api/v1/journey', headers=headers(user)).json()
+    assert len(current['photos']) == 4 and current['published'] is True
+
+
+def test_owner_can_withdraw_completed_verification_without_losing_publication(client, people):
+    db, users = people
+    owner, other = users[:2]
+    row = ready(db, owner)
+    proof_id = row.verification_id
+    assert client.delete(f'/api/v1/verification/{proof_id}?withdraw=true', headers=headers(other)).status_code == 404
+    removed = client.delete(f'/api/v1/verification/{proof_id}?withdraw=true', headers=headers(owner))
+    assert removed.status_code == 200, removed.text
+    db.expire_all()
+    row = db.get(models.JourneyState, owner.id)
+    assert row.verification_id is None and row.assured_dob is None
+    assert row.published is True
+    assert db.get(models.UserVerification, proof_id).status == 'cancelled'

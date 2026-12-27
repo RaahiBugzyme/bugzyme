@@ -13,6 +13,7 @@ export type Photo = { id: number; url: string; primary: boolean; status: string;
 export type CatalogField = { field: string; premium: boolean; enabled: boolean; reason: string | null; modes: Array<Criterion['mode']> }
 export interface Journey {
   review_on_hold?: boolean;
+  auto_publish_ready?: boolean;
   can_discover?: boolean;
   upload_requirements?: { categories: string[]; count: number; required: number; government_required: boolean; ready: boolean; previously_verified: boolean };
   revision: number; data: JourneyData; completed: string[]; steps: string[]; next_step: string; needs_theme: boolean;

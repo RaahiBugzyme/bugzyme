@@ -143,6 +143,13 @@ def upload_requirements(db, row):
     return {"categories": categories, "count": len(categories), "required": 2, "government_required": False, "ready": bool(len(categories) >= 2 or legacy), "previously_verified": legacy}
 
 
+def publication_consent(row):
+    privacy = row.data.get("privacy", {})
+    if privacy.get("discoverable") is False:
+        return False
+    return bool(row.data.get("review", {}).get("confirmed") or privacy.get("discoverable") is True and "privacy" in row.completed)
+
+
 def readiness(db, row, publication=False, browsing=False):
     if not row:
         return "Complete your profile setup"
@@ -173,7 +180,7 @@ def readiness(db, row, publication=False, browsing=False):
         return "Choose your romantic boundaries"
     if row.paused:
         return "Your profile is paused"
-    if publication and review_on_hold() and not row.data.get("review", {}).get("confirmed"):
+    if publication and review_on_hold() and not publication_consent(row):
         return "Confirm your profile and privacy choices before publishing"
     if publication and not review_on_hold() and set(policy.visible_steps(row.data)) - set(row.completed):
         return "Finish your profile review before publishing"
@@ -214,7 +221,7 @@ def own_response(db, user, row, reviewer=False):
     return {"revision": row.revision, "data": {key: value for key, value in row.data.items() if not key.startswith("_retired_")}, "completed": row.completed, "steps": steps, "next_step": next_step,
         "purpose_update_message": "Choose exactly one connection purpose to continue. Your previous choices and filters are saved privately; select the one you want and review your profile before publishing again." if row.data.get("single_purpose_update_pending") else "Connection choices now separate Friendship & companionship from Conversation & learning. Travel, activities and partner-in-crime adventures share one option. Choose the type you want and review your filters before publishing again. Travel remains separate; professional connections are unavailable." if row.data.get("purpose_update_pending") else None,
         "needs_theme": not row.data.get("welcome", {}).get("theme"), "published": row.published and not readiness(db, row), "paused": row.paused,
-        "review_on_hold": review_on_hold(), "can_publish": not reason, "government_id_required": needs_government_id, "eligibility_message": reason, "safety_state": row.safety_state,
+        "review_on_hold": review_on_hold(), "auto_publish_ready": publication_consent(row) and not reason, "can_publish": not reason, "government_id_required": needs_government_id, "eligibility_message": reason, "safety_state": row.safety_state,
         "upload_requirements": uploads, "can_discover": not readiness(db, row, browsing=True),
         "content_status": row.content_status, "review_reason": row.review_reason, "is_reviewer": reviewer,
         "premium": is_premium, "dormant_preferences": dormant, "subscription_expired": bool(entitlement and not is_premium), "billing_available": False,
@@ -302,7 +309,8 @@ def save(db, user, payload):
                 event.details = {}
     if payload.section in {"identity", "introduction"} and data.get(payload.section) != clean:
         row.content_status = "pending"
-        row.published = False
+        if not review_on_hold():
+            row.published = False
     if payload.section == "identity" and data.get("identity", {}).get("date_of_birth") != clean.get("date_of_birth"):
         row.assured_dob = None
         row.verification_id = None
@@ -316,7 +324,7 @@ def save(db, user, payload):
             raise HTTPException(422, "Select a discovery city first or explicitly choose Worldwide")
     completed = set(row.completed)
     if payload.complete:
-        if payload.section == "photos" and not photos(db, user.id):
+        if payload.section == "photos" and not review_on_hold() and not photos(db, user.id):
             raise HTTPException(422, "Add a profile photo before continuing")
         completed.add(payload.section)
     elif payload.section in completed and row.data.get(payload.section) != clean:
