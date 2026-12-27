@@ -16,6 +16,7 @@ import { RegisterPage } from './pages/RegisterPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { DatingProfileProvider } from './state/DatingProfileContext'
+import AgeDetailsPage from './pages/AgeDetailsPage'
 import VerificationPage from './pages/VerificationPage'
 import { CommunityPage } from './components/MemberFeatures'
 
@@ -37,6 +38,7 @@ export default function App() {
           <Route path="/verification" element={<RequireAuth><VerificationPage /></RequireAuth>} />
           <Route path="/onboarding" element={<RequireAuth><Navigate to="/onboarding/era" replace /></RequireAuth>} />
           <Route path="/onboarding/:step" element={<RequireAuth><Suspense fallback={null}><OnboardingPage /></Suspense></RequireAuth>} />
+          <Route path="/setup/age" element={<RequireAuth><AgeDetailsPage /></RequireAuth>} />
           <Route path="/setup/verification" element={<RequireAuth><VerificationPage /></RequireAuth>} />
           <Route path="/setup/:step" element={<RequireAuth><JourneyPage /></RequireAuth>} />
           <Route element={<RequireAuth><IntegrationLayout /></RequireAuth>}>

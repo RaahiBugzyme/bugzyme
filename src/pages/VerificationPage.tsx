@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { fetchJourney, patchJourney, options, label, text, type Journey } from '../api/journey'
+import { fetchJourney, type Journey } from '../api/journey'
 import { getVerificationStatus, submitIdVerification, submitFaceVerification, type VerificationStatus } from '../api/verification'
 import { BowIcon } from '../components/MatchFlowers'
 import '../styles/journey.css'
@@ -12,19 +12,18 @@ export default function VerificationPage() {
   const [journey, setJourney] = useState<Journey | null>(null)
   const [status, setStatus] = useState<VerificationStatus | null>(null)
   const [files, setFiles] = useState<Partial<Record<Evidence, File>>>({})
-  const [idType, setIdType] = useState<'id_college' | 'id_work'>('id_college')
+  const [idType, setIdType] = useState<'id_college' | 'id_work' | 'id_govt'>('id_college')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  const [identity, setIdentity] = useState({ display_name: '', date_of_birth: '', gender: '' })
   const reload = async () => {
     setLoading(true)
     try {
       const [profile, verification] = await Promise.all([fetchJourney(), getVerificationStatus()])
       setJourney(profile); setStatus(verification)
-      setIdentity({ display_name: text(profile.data.identity.display_name), date_of_birth: text(profile.data.identity.date_of_birth), gender: text(profile.data.identity.gender) })
+      if (!profile.completed.includes('identity')) navigate('/setup/age', { replace: true })
     } catch (e) { setError(e instanceof Error ? e.message : 'Verification status could not be loaded.') }
     finally { setLoading(false) }
   }
@@ -67,7 +66,6 @@ export default function VerificationPage() {
       <h2 id={kind + '-title'}>{title} {submitted && <span className="verification-saved">✓ Uploaded</span>}</h2><p>{description}</p>
       {submitted ? <p role="status">{kind === 'government' ? 'Government ID' : kind === 'face' ? 'Selfie' : 'College / office ID'} saved privately. {record?.status === 'passed' ? 'Approved.' : 'Document review deferred.'}</p> : <>
         {record?.status === 'failed' && <p className="journey-notice">The previous upload is no longer eligible. Please upload a fresh document.</p>}
-        {kind === 'affiliation' && <div className="verification-id-types" role="group" aria-label="College or office ID"><button disabled={unavailable} aria-pressed={idType === 'id_college'} onClick={() => { setIdType('id_college'); setFiles(previous => ({ ...previous, affiliation: undefined })) }}>College</button><button disabled={unavailable} aria-pressed={idType === 'id_work'} onClick={() => { setIdType('id_work'); setFiles(previous => ({ ...previous, affiliation: undefined })) }}>Office</button></div>}
         {fileField(kind, kind === 'affiliation' ? idType === 'id_work' ? 'Office ID' : 'College ID' : kind === 'face' ? 'Selfie' : 'Government ID')}
         <button className="journey-primary" disabled={unavailable || !files[kind]} onClick={() => void upload(kind)}>{kind === 'affiliation' ? 'Submit college / office ID' : kind === 'government' ? 'Submit government ID' : 'Submit selfie'}</button>
       </>}
@@ -76,27 +74,20 @@ export default function VerificationPage() {
   return <main className="journey-shell verification-shell">
     <header className="journey-top"><Link to="/">MaiBee <BowIcon /></Link><Link to="/settings">Settings</Link></header>
     <section className="journey-panel verification-panel">
-      <p className="journey-eyebrow">VERIFICATION UPLOADS</p><h1>Prove you're real.</h1>
+      <div className="verification-heading"><p className="journey-eyebrow">Verification Required</p><span aria-label="Step 2 of 2">● ●</span></div><h1>Prove you're real,<br />not AI 🛡️</h1>
       <p>Welcome to MaiBee. Upload any two categories: a clear selfie, college / office ID, or government ID.</p>
-      <p className="journey-notice">Manual document checks are currently deferred. Successful uploads unlock browsing after your matching choices; they do not prove identity or age and do not grant a verified badge.</p>
+      <p className="journey-notice">Manual document checks are currently deferred. Uploads do not prove identity or age and do not grant a verified badge.</p>
       {error && <p role="alert" className="journey-error">{error}</p>}{message && <p role="status" className="journey-notice">{message}</p>}{loading && <p role="status">Loading your saved uploads…</p>}
-      {journey && !hasIdentity && <form className="verification-card" onSubmit={async e => {
-        e.preventDefault(); if (busy) return; setBusy(true); setError('')
-        try { const saved = await patchJourney(journey.revision, 'identity', { ...journey.data.identity, ...identity }, true); setJourney(saved) }
-        catch (e) { setError(e instanceof Error ? e.message : 'Could not save your identity details.') }
-        finally { setBusy(false) }
-      }}><h2>Your age details</h2><p>Save these private details before uploading. You must be 18 or older.</p>
-        <label className="journey-field">Display name<input required minLength={2} maxLength={50} value={identity.display_name} onChange={e => setIdentity({ ...identity, display_name: e.target.value })} /></label>
-        <label className="journey-field">Date of birth<input required type="date" min="1970-01-01" max={(new Date().getFullYear() - 18) + '-' + String(new Date().getMonth() + 1).padStart(2, '0') + '-' + String(new Date().getDate()).padStart(2, '0')} value={identity.date_of_birth} onChange={e => setIdentity({ ...identity, date_of_birth: e.target.value })} /></label>
-        <label className="journey-field">Gender<select aria-label="Gender" required value={identity.gender} onChange={e => setIdentity({ ...identity, gender: e.target.value })}><option value="">Choose an option</option>{options.gender.map(value => <option key={value} value={value}>{label(value)}</option>)}</select></label>
-        <button className="journey-primary" disabled={busy || loading}>Save age details</button>
-      </form>}
       {status && !status.verification_available && <p className="journey-notice">Uploads are temporarily unavailable. Your profile draft stays saved. Refresh status to retry.</p>}
-      {journey && status && <>{card('face', 'Clear Face Photo', 'Upload a clear, close-up selfie. This is private and separate from your public profile photos.')}{card('affiliation', 'College / Office ID', 'Choose your college or office ID. Your document is never shown on your profile.')}{card('government', 'Government ID', 'An optional category for age evidence. Use an ID matching your saved date of birth. A changed date of birth requires a fresh government-ID upload.')}</>}
+      {journey && status && <>{card('face', 'Clear Face Photo', 'Upload a clear, close-up selfie. This is private and separate from your public profile photos.')}
+      <section className="verification-id-card" aria-label="ID Verification"><h2>🪪 ID Verification</h2><p>Work / College / Govt ID. Saved privately and never shown on your profile.</p>
+        <div className="verification-id-types" role="group" aria-label="ID type">{(['id_college', 'id_work', 'id_govt'] as const).map(type => <button key={type} disabled={unavailable} aria-pressed={idType === type} onClick={() => { if (idType !== type && type !== 'id_govt') setFiles(previous => ({ ...previous, affiliation: undefined })); setIdType(type) }}>{type === 'id_college' ? 'College' : type === 'id_work' ? 'Work' : 'Govt ID'}{requirements?.categories.includes(type === 'id_govt' ? 'government' : 'affiliation') ? ' \u2713' : ''}</button>)}</div>
+        {idType === 'id_govt' ? card('government', 'Government ID', 'For age evidence, use an ID matching your saved date of birth.') : card('affiliation', 'College / Office ID', 'College and office documents count as one upload category.')}
+      </section></>}
       <p className="verification-privacy">🔒 Files are encrypted in storage, restricted to authorized reviewers, and removed under the retention policy.</p>
       {progress > 0 && <progress max={100} value={progress} aria-label="Evidence upload progress" />}
       <p role="status">{requirements?.previously_verified ? 'Your previously approved verification is retained.' : (requirements?.count || 0) + ' of 2 required categories uploaded'}{ready ? ' · Ready to continue.' : ' · Choose any two categories.'}</p>
-      <footer className="journey-footer"><button disabled={busy || loading} onClick={() => { setError(''); void reload() }}>Refresh status</button><button className="journey-primary" disabled={!ready || busy || loading} onClick={() => navigate(journey?.can_discover ? '/discover' : '/setup/resume')}>I'm real, let me in →</button></footer>
+      <footer className="journey-footer"><Link to="/setup/age">{"\u2190"} Age details</Link><button disabled={busy || loading} onClick={() => { setError(''); void reload() }}>Refresh status</button><button className="journey-primary" disabled={!ready || busy || loading} onClick={() => navigate(journey?.can_discover ? '/discover' : '/setup/resume')}>I'm real, let me in →</button></footer>
     </section>
   </main>
 }

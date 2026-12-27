@@ -1,4 +1,3 @@
-.verification-shell { width: min(100% - 2rem, 900px); }
 .verification-panel h1 { font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.08; }
 .verification-card { margin: 1rem 0; padding: clamp(1rem, 3vw, 1.5rem); border: 1px solid #64526f; border-radius: 20px; background: #ffffff05; }
 .verification-card h2 { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; font-size: 1.15rem; }
@@ -10,3 +9,21 @@
 .verification-id-types button[aria-pressed="true"] { background: #a64af2; color: white; }
 .verification-privacy { padding: 1rem; border: 1px solid #64526f; border-radius: 12px; font-size: .85rem; }
 .verification-shell .journey-footer { flex-wrap: wrap; }
+.verification-shell { width: min(100% - 2rem, 1200px); max-width: 1200px; }
+.age-shell { width: min(100% - 2rem, 640px); max-width: 640px; }
+.verification-panel { min-height: calc(100dvh - 7rem); display: flex; flex-direction: column; }
+.verification-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.verification-heading > span { color: #b653f5; letter-spacing: .3em; }
+.verification-panel h1 { max-width: 720px; font-weight: 850; margin: .5rem 0 1rem; }
+.verification-id-card { margin: 0 0 1rem; padding: clamp(1rem, 3vw, 1.5rem); border: 1px solid #64526f; border-radius: 20px; background: #ffffff05; }
+.verification-id-card > h2 { font-size: 1.15rem; }
+.verification-id-card .verification-card { border: 0; padding: 0; margin-bottom: 0; background: transparent; }
+.verification-id-card .verification-card h2 { font-size: .95rem; }
+.verification-id-types button { border-radius: 999px; }
+.verification-dropzone { min-height: 130px; position: relative; align-content: center; }
+.verification-dropzone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; height: 100%; }
+.verification-dropzone:focus-within { outline: 3px solid #bb77ff; outline-offset: 3px; }
+.verification-panel .journey-footer { margin-top: auto; padding-top: 1.5rem; }
+.verification-panel .journey-footer .journey-primary { flex-basis: 100%; width: 100%; min-height: 54px; border-radius: 999px; }
+.verification-panel .journey-notice { font-size: .9rem; }
+@media (max-width: 480px) { .verification-shell { width: calc(100% - 1rem); } .verification-panel { padding: 1rem; } }
