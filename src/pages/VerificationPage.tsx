@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { fetchJourney, type Journey } from '../api/journey'
 import { getVerificationStatus, submitIdVerification, submitFaceVerification, type VerificationStatus } from '../api/verification'
 import { BowIcon } from '../components/MatchFlowers'
+import { SocialProfileEditor } from '../components/SocialProfile'
 import '../styles/journey.css'
 import '../styles/verification.css'
 
@@ -84,7 +85,8 @@ export default function VerificationPage() {
         <div className="verification-id-types" role="group" aria-label="ID type">{(['id_college', 'id_work', 'id_govt'] as const).map(type => <button key={type} disabled={unavailable} aria-pressed={idType === type} onClick={() => { if (idType !== type && type !== 'id_govt') setFiles(previous => ({ ...previous, affiliation: undefined })); setIdType(type) }}>{type === 'id_college' ? 'College' : type === 'id_work' ? 'Work' : 'Govt ID'}{requirements?.categories.includes(type === 'id_govt' ? 'government' : 'affiliation') ? ' \u2713' : ''}</button>)}</div>
         {idType === 'id_govt' ? card('government', 'Government ID', 'For age evidence, use an ID matching your saved date of birth.') : card('affiliation', 'College / Office ID', 'College and office documents count as one upload category.')}
       </section></>}
-      <p className="verification-privacy">🔒 Files are encrypted in storage, restricted to authorized reviewers, and removed under the retention policy.</p>
+      {journey && <SocialProfileEditor journey={journey} disabled={busy || loading} onSaved={setJourney} />}
+      <p className="verification-privacy">🔒 Documents stay private regardless of your social link visibility. Files are encrypted in storage, restricted to authorized reviewers, and removed under the retention policy.</p>
       {progress > 0 && <progress max={100} value={progress} aria-label="Evidence upload progress" />}
       <p role="status">{requirements?.previously_verified ? 'Your previously approved verification is retained.' : (requirements?.count || 0) + ' of 2 required categories uploaded'}{ready ? ' · Ready to continue.' : ' · Choose any two categories.'}</p>
       <footer className="journey-footer"><Link to="/setup/age">{"\u2190"} Age details</Link><button disabled={busy || loading} onClick={() => { setError(''); void reload() }}>Refresh status</button><button className="journey-primary" disabled={!ready || busy || loading} onClick={() => navigate(journey?.can_discover ? '/discover' : '/setup/resume')}>I'm real, let me in →</button></footer>

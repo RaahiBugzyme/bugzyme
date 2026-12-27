@@ -26,4 +26,7 @@
 .verification-panel .journey-footer { margin-top: auto; padding-top: 1.5rem; }
 .verification-panel .journey-footer .journey-primary { flex-basis: 100%; width: 100%; min-height: 54px; border-radius: 999px; }
 .verification-panel .journey-notice { font-size: .9rem; }
+.social-profile-editor h2 small { font-size: .75rem; font-weight: 400; }
+.social-profile-editor > button { margin: .25rem .5rem .25rem 0; }
+.social-profile-link { display: inline-block; overflow-wrap: anywhere; margin: .5rem 0; }
 @media (max-width: 480px) { .verification-shell { width: calc(100% - 1rem); } .verification-panel { padding: 1rem; } }

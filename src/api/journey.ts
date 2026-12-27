@@ -3,6 +3,7 @@ import catalog from '../../bugzyme-backend/app/resources/journey-catalog.json' w
 import type { GenerationId } from '../data/generations.ts'
 
 export { catalog }
+export type SocialProfile = { platform: string; url: string }
 export type Section = Record<string, unknown>
 export type Criterion = { mode: 'preferred' | 'required' | 'exclude'; values?: string[]; min?: number; max?: number }
 export type Discovery = { mode: 'global' | 'radius'; radius_km?: number; verified_only?: boolean; active_within_days?: number }
@@ -20,9 +21,9 @@ export interface Journey {
   photos: Photo[]; cities: Array<{ id: string; label: string }>; location_source: string | null;
   purpose_update_message?: string | null;
 }
-export interface Candidate { user_id: number; name: string; age: number; photos: string[]; photo_url: string; bio: string; prompt: string; city: string | null; pronouns: string | null; languages: string[]; availability: string[]; interests: string[]; shared_interests: string[]; purpose: string; priority: number; reason: string; photo_verified: boolean; distance_band?: string }
+export interface Candidate { social_profile?: SocialProfile | null; user_id: number; name: string; age: number; photos: string[]; photo_url: string; bio: string; prompt: string; city: string | null; pronouns: string | null; languages: string[]; availability: string[]; interests: string[]; shared_interests: string[]; purpose: string; priority: number; reason: string; photo_verified: boolean; distance_band?: string }
 export type Feed = { profiles: Candidate[]; next_cursor: string | null; ranking: string; model_status: string }
-export type Connection = { id: number; candidate_id: number; name: string; purpose: string; status: string; incoming: boolean; chat_id: number | null; updated_at: string; super_like: boolean; opening_message_sent: boolean }
+export type Connection = { social_profile?: SocialProfile | null; id: number; candidate_id: number; name: string; purpose: string; status: string; incoming: boolean; chat_id: number | null; updated_at: string; super_like: boolean; opening_message_sent: boolean }
 export const romantic = new Set(['dating', 'long_term', 'marriage'])
 export const social = new Set(['friendship', 'friendship_online', 'exploring'])
 export const options = catalog.options as Record<string, string[]>

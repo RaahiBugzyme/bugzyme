@@ -11,7 +11,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
-from . import models, verification_storage
+from . import models, verification_storage, social_links
 from .database import get_db
 from . import journey_policy as policy
 from . import journey_service as service
@@ -33,6 +33,13 @@ class DraftPatch(StrictBody):
 
 class Publication(StrictBody):
     revision: int = Field(ge=0)
+
+
+class SocialProfile(StrictBody):
+    revision: int = Field(ge=0)
+    platform: Literal["linkedin", "facebook", "instagram", "threads"]
+    url: str = Field(max_length=500)
+    visibility: Literal["private", "public", "connections"] = "private"
 
 
 class Order(StrictBody):
@@ -115,6 +122,22 @@ def router(get_current_user, require_reviewer, secret, manager):
         if payload.section not in policy.STEPS or len(json.dumps(payload.value)) > 64000:
             raise HTTPException(422, "Invalid screen or draft size")
         row = service.save(db, user, payload)
+        return response(db, user, row)
+
+    @api.put("/social-profile")
+    def save_social_profile(payload: SocialProfile, user=Depends(get_current_user), db: Session = Depends(get_db)):
+        try:
+            value = social_links.validate(payload.platform, payload.url, payload.visibility)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        row = service.state(db, user, lock=True)
+        if row.revision != payload.revision:
+            if row.data.get("social_profile") == value:
+                return response(db, user, row)
+            raise HTTPException(409, "Your profile changed in another session. Refresh status before saving again")
+        row.data = {**row.data, "social_profile": value}
+        row.revision += 1
+        db.commit()
         return response(db, user, row)
 
     @api.delete("/preferences")
@@ -355,7 +378,7 @@ def router(get_current_user, require_reviewer, secret, manager):
         other_id = connection.second_id if user.id == connection.first_id else connection.first_id
         target = db.get(models.JourneyState, other_id)
         available = bool(target and target.published and not service.readiness(db, target) and not service.block_exists(db, user.id, other_id))
-        return {"id": connection.id, "candidate_id": other_id, "name": target.data.get("identity", {}).get("display_name", "Member") if available else "Profile unavailable", "purpose": connection.purpose,
+        return {"social_profile": service.visible_social_profile(db, user.id, target) if available else None, "id": connection.id, "candidate_id": other_id, "name": target.data.get("identity", {}).get("display_name", "Member") if available else "Profile unavailable", "purpose": connection.purpose,
             "status": connection.status if available else "unavailable", "incoming": connection.requester_id != user.id,
             "super_like": connection.super_like, "opening_message_sent": connection.opening_message_sent,
             "chat_id": connection.chat_id if service.contact_allowed(db, connection) or available and connection.status == "pending" and connection.super_like else None, "updated_at": connection.updated_at.isoformat()}

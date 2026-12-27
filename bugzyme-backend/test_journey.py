@@ -221,7 +221,9 @@ def test_moderation_requires_bound_manually_reviewed_proof_and_revalidation(clie
     approved = client.post(f'/api/v1/journey/review/{a.id}', headers=h, json={'revision': row.revision, 'decision': 'approve', 'adult_age_confirmed': True, 'verification_id': row.verification_id, 'reason': 'Reviewed documents'}); assert approved.status_code == 200, approved.text
     assert patch(client, a, 'identity', {'display_name': 'Alice', 'date_of_birth': '1996-01-01', 'gender': 'female'}, True).status_code == 200
     db.expire_all(); row = db.get(models.JourneyState, a.id); assert row.assured_dob is None and not row.published
-    assert client.get('/api/v1/journey/discovery?purpose=friendship', headers=headers(a)).status_code == 403
+    # The released browsing policy permits adult drafts while moderation is pending.
+    assert client.get('/api/v1/journey/discovery?purpose=friendship', headers=headers(a)).status_code == 200
+    assert client.post('/api/v1/journey/publish', headers=headers(a), json={'revision': row.revision}).status_code == 403
 
 
 def test_consents_timestamped_withdrawal_preserves_safety_decisions(client, people):
@@ -480,9 +482,9 @@ def test_saved_social_choices_merge_once_and_require_filter_review(client, peopl
     old_scoped = {'travel': {'criteria': {'travel_style': {'mode': 'required', 'values': ['planned']}}}}
     data['preferences'].update(criteria=common, by_intent=old_scoped)
     row.data = data; db.commit()
-    assert client.get('/api/v1/journey/discovery?purpose=travel', headers=headers(a)).status_code == 403
     response = client.get('/api/v1/journey', headers=headers(a)); assert response.status_code == 200
     result = response.json(); assert result['data']['purposes']['selected'] == []
+    assert client.get('/api/v1/journey/discovery?purpose=travel', headers=headers(a)).status_code == 403
     assert result['published'] is False and result['can_publish'] is False and result['next_step'] == 'purposes'
     assert result['data']['preferences']['criteria'] == common
     assert result['data']['preferences']['by_intent'] == {}

@@ -326,6 +326,27 @@ def save(db, user, payload):
     return row
 
 
+def visible_social_profile(db, actor_id, candidate):
+    value = candidate.data.get("social_profile", {})
+    if not value.get("url") or block_exists(db, actor_id, candidate.user_id, fresh=True):
+        return None
+    visibility = value.get("visibility", "private")
+    if visibility == "connections":
+        first, second = sorted([actor_id, candidate.user_id])
+        accepted = db.query(models.JourneyConnection.id).filter_by(first_id=first, second_id=second, status="accepted").filter(models.JourneyConnection.purpose.in_(policy.PURPOSES)).first()
+        if not accepted:
+            return None
+    elif visibility != "public":
+        return None
+    # Revalidate stored data as well as submissions; unknown legacy values stay hidden.
+    from .social_links import validate
+    try:
+        clean = validate(value.get("platform"), value["url"], visibility)
+    except (ValueError, TypeError):
+        return None
+    return {"platform": clean["platform"], "url": clean["url"]}
+
+
 def card(db, actor_id, candidate, purpose, priority=1):
     if db.query(models.JourneyEvent.id).filter_by(user_id=actor_id, candidate_id=candidate.user_id, action="HIDE_ALL").first():
         raise HTTPException(404, "Profile unavailable")
@@ -338,7 +359,7 @@ def card(db, actor_id, candidate, purpose, priority=1):
     shared = []
     if privacy.get("share_interests") and actor and actor.data.get("privacy", {}).get("share_interests"):
         shared = sorted(set(candidate.data.get("interests", {}).get("interests", [])) & set(actor.data.get("interests", {}).get("interests", [])))
-    return {"user_id": candidate.user_id, "name": identity["display_name"], "age": policy.age(identity["date_of_birth"]),
+    return {"user_id": candidate.user_id, "name": identity["display_name"], "age": policy.age(identity["date_of_birth"]), "social_profile": visible_social_profile(db, actor_id, candidate),
         "photos": [photo.photo_url for photo, _ in approved], "photo_url": approved[0][0].photo_url,
         "bio": candidate.data.get("introduction", {}).get("bio", ""), "prompt": candidate.data.get("introduction", {}).get("prompt", ""),
         "city": candidate.data.get("location", {}).get("public_city", "") if privacy.get("share_city") else None,
