@@ -724,3 +724,42 @@ def test_bundled_recommendations_never_bypass_blocks_or_privacy(client, people):
     assert len(feed.json()['profiles'])==1
     assert client.post('/api/v1/blocks',headers=headers(a),json={'blocked_id':b.id}).status_code in (200,201)
     assert client.get(url,headers=headers(a)).json()['profiles']==[]
+
+
+def test_final_completed_save_publishes_atomically_and_retry_does_not_duplicate(client, people):
+    db, users = people
+    user = users[0]
+    row = ready(db, user)
+    row.published = False
+    row.completed = [step for step in p.visible_steps(row.data) if step not in {'privacy', 'review', 'education_work'}]
+    row.data = {**row.data, 'review': {'confirmed': False}, 'privacy': {}}
+    db.commit()
+    current = client.get('/api/v1/journey', headers=headers(user)).json()
+    assert current['published'] is False  # Read-only visits never publish.
+    payload = {'request_id': uuid.uuid4().hex, 'revision': current['revision'], 'section': 'privacy', 'value': {'discoverable': True}, 'complete': True}
+    result = client.patch('/api/v1/journey', headers=headers(user), json=payload)
+    assert result.status_code == 200, result.text
+    assert result.json()['published'] is True
+    retry = client.patch('/api/v1/journey', headers=headers(user), json=payload)
+    assert retry.status_code == 200 and retry.json()['revision'] == result.json()['revision']
+    events = db.query(models.JourneyEvent).filter_by(user_id=user.id, action='PROFILE_PUBLISHED').all()
+    assert len(events) == 1 and events[0].details['automatic'] is True
+
+
+@pytest.mark.parametrize('restricted', ['private', 'paused', 'blocked', 'incomplete', 'no_photo'])
+def test_completed_save_never_auto_publishes_ineligible_profiles(client, people, restricted):
+    db, users = people
+    user = users[0]
+    row = ready(db, user)
+    row.published = False
+    row.completed = p.visible_steps(row.data)
+    row.data = {**row.data, 'privacy': {'discoverable': restricted != 'private'}, 'review': {'confirmed': True}}
+    if restricted == 'paused': row.paused = True
+    if restricted == 'blocked': row.safety_state = 'blocked'
+    if restricted == 'incomplete': row.completed = [step for step in row.completed if step != 'identity']
+    if restricted == 'no_photo':
+        for photo, review in s.photos(db, user.id): review.status = 'rejected'
+    db.commit()
+    changed = patch(client, user, 'welcome', {'theme': 'genz'}, True)
+    assert changed.status_code == 200, changed.text
+    assert changed.json()['published'] is False

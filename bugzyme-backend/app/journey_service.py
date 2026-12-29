@@ -362,6 +362,12 @@ def save(db, user, payload):
         profile = db.query(models.UserProfile).filter_by(user_id=user.id).first()
         if profile:
             profile.era = clean["theme"]
+    # Publish in the same transaction as the final completed save. A closed tab
+    # or navigation away from Review must not leave a completed profile hidden.
+    setup_steps = set(policy.visible_steps(row.data)) - {"review", "education_work"}
+    if payload.complete and not row.published and setup_steps <= set(row.completed) and publication_consent(row) and not readiness(db, row, publication=True):
+        row.published = True
+        add_event(db, user.id, "PROFILE_PUBLISHED", details={"automatic": True})
     add_event(db, user.id, "DRAFT_SAVED", details={"fingerprint": digest}, event_key="draft-" + payload.request_id)
     db.commit()
     return row
