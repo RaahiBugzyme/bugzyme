@@ -170,6 +170,8 @@ def readiness(db, row, publication=False, browsing=False):
     profile = db.info.get("journey_profiles", {}).get(row.user_id) or db.query(models.UserProfile).filter_by(user_id=row.user_id).first()
     if not browsing and not review_on_hold() and (not profile or profile.date_of_birth != dob or not upload_requirements(db, row)["ready"]):
         return "Upload any two: clear selfie, college / office ID, or government ID"
+    if not discovery_photos(db, row.user_id):
+        return "Add at least one profile photo before continuing"
     if row.safety_state not in {"clear", "pending"}:
         return "Your account is awaiting a safety review"
     if row.content_status not in {"approved", "pending"}:
@@ -331,7 +333,7 @@ def save(db, user, payload):
             raise HTTPException(422, "Select a discovery city first or explicitly choose Worldwide")
     completed = set(row.completed)
     if payload.complete:
-        if payload.section == "photos" and not review_on_hold() and not photos(db, user.id):
+        if payload.section == "photos" and not discovery_photos(db, user.id):
             raise HTTPException(422, "Add a profile photo before continuing")
         completed.add(payload.section)
     elif payload.section in completed and row.data.get(payload.section) != clean:

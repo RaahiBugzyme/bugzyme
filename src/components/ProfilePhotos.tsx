@@ -1,85 +1,61 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+﻿import { useRef, useState, type ReactNode } from 'react'
 import { fetchJourney, journeyAction, uploadJourneyPhoto, label, type Journey } from '../api/journey'
 import '../styles/profile-photos.css'
-
-export function movePhotoSelection(ids: number[], selected: number[], direction: -1 | 1) {
-  const result = [...ids]; const chosen = new Set(selected)
-  const positions = direction === -1 ? ids.map((_, i) => i) : ids.map((_, i) => i).reverse()
-  for (const index of positions) {
-    const adjacent = index + direction
-    if (adjacent >= 0 && adjacent < result.length && chosen.has(result[index]) && !chosen.has(result[adjacent])) {
-      [result[index], result[adjacent]] = [result[adjacent], result[index]]
-    }
-  }
-  return result
-}
 
 export default function ProfilePhotos({ journey, disabled, beforeChange, onChanged, onBusyChange, renderPhoto }: {
   journey: Journey; disabled: boolean; beforeChange: () => Promise<boolean>; onChanged: (value: Journey) => void;
   onBusyChange: (value: boolean) => void; renderPhoto: (url: string, alt: string) => ReactNode
 }) {
-  const [selected, setSelected] = useState<number[]>([])
-  const [files, setFiles] = useState<File[]>([])
-  const [operation, setOperation] = useState('add')
+  const picker = useRef<HTMLInputElement>(null)
+  const running = useRef(false)
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [refreshRequired, setRefreshRequired] = useState(false)
-  const running = useRef(false)
-  useEffect(() => { setSelected(previous => previous.filter(id => journey.photos.some(photo => photo.id === id))) }, [journey.photos])
-  const ids = journey.photos.map(photo => photo.id)
+  const [selected, setSelected] = useState<number | null>(null)
+  const [dragged, setDragged] = useState<number | null>(null)
   const locked = disabled || busy
-  const apply = async () => {
-    if (locked || running.current) return
-    if (refreshRequired && operation !== 'refresh') { setError('Refresh saved photos before making another change.'); return }
-    if (operation === 'add' && (!files.length || files.length + ids.length > 4)) { setError('Choose one or more photos, up to four photos in total.'); return }
-    if (['remove', 'earlier', 'later', 'primary'].includes(operation) && !selected.length) { setError('Select at least one photo first.'); return }
-    if (operation === 'primary' && selected.length !== 1) { setError('Select exactly one photo to make primary.'); return }
-    if (operation === 'remove' && !window.confirm(`Remove ${selected.length} selected photo${selected.length === 1 ? '' : 's'}?${selected.length === ids.length ? ' Removing all photos hides your profile until you add a photo and publish again.' : ''}`)) return
+  const ids = journey.photos.map(photo => photo.id)
+  const perform = async (work: () => Promise<void>, refresh = false) => {
+    if (locked || running.current || refreshRequired && !refresh) return
     running.current = true
-    if (!(await beforeChange())) { running.current = false; return }
-    setBusy(true); onBusyChange(true); setError(''); setMessage('')
     try {
-      if (operation === 'refresh') { onChanged(await fetchJourney()); setRefreshRequired(false); setFiles([]) }
-      else if (operation === 'add') {
-        for (const file of files) { onChanged(await uploadJourneyPhoto(file, setProgress)); setFiles(previous => previous.filter(item => item !== file)) }
-      } else if (operation === 'remove') {
-        for (const id of selected) onChanged(await journeyAction(`/photos/${id}`, undefined, 'DELETE'))
-        setSelected([])
-      } else {
-        const order = operation === 'primary' ? [selected[0], ...ids.filter(id => id !== selected[0])] : movePhotoSelection(ids, selected, operation === 'earlier' ? -1 : 1)
-        onChanged(await journeyAction('/photos/order', { ids: order }, 'PUT'))
-      }
-      setMessage(operation === 'refresh' ? 'Saved photos refreshed. Check the list before choosing files again.' : 'Photo changes saved.')
+      if (!(await beforeChange())) return
+      setBusy(true); onBusyChange(true); setError(''); setMessage('')
+      await work(); setMessage(refresh ? 'Saved photos refreshed. Check your gallery before retrying.' : 'Photo changes saved.')
     } catch (failure) {
-      setError((failure instanceof Error ? failure.message : 'The photo change could not finish.') + ' Some changes may already be saved. Refresh saved photos and check the list before trying again.')
-      setRefreshRequired(true); setOperation('refresh')
+      setError((failure instanceof Error ? failure.message : 'The photo change could not finish.') + ' Refresh saved photos before trying again.')
+      setRefreshRequired(true)
     } finally { running.current = false; setBusy(false); onBusyChange(false); setProgress(0) }
   }
+  const upload = (files: File[]) => {
+    if (!files.length) return
+    if (files.length + ids.length > 4) { setError('You can have up to four profile photos.'); return }
+    if (files.some(file => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || !file.size || file.size > 10 * 1024 * 1024)) { setError('Choose JPEG, PNG or WebP photos, up to 10 MB each.'); return }
+    void perform(async () => { for (const file of files) onChanged(await uploadJourneyPhoto(file, setProgress)) })
+  }
+  const move = (from: number, to: number) => {
+    if (from === to || from < 0 || to < 0 || to >= ids.length) return
+    const order = [...ids]; order.splice(to, 0, order.splice(from, 1)[0])
+    void perform(async () => { onChanged(await journeyAction('/photos/order', { ids: order }, 'PUT')) })
+  }
   return <section className="profile-photo-manager" aria-label="Manage profile photos">
-    <p>Add up to four photos. Select one or several photos, then use the shared controls below. The first photo is your primary photo. Location metadata is removed during upload.</p>
-    {journey.review_on_hold && <p>While reviews are on hold, pending photos appear on published profiles with a pending label.</p>}
-    {!!ids.length && <label className="photo-select-all"><input type="checkbox" ref={node => { if (node) node.indeterminate = selected.length > 0 && selected.length < ids.length }} disabled={locked} checked={selected.length === ids.length} onChange={e => setSelected(e.target.checked ? ids : [])} />Select all photos</label>}
-    <div className="journey-photos">{journey.photos.map((photo, index) => <article key={photo.id} className={selected.includes(photo.id) ? 'photo-is-selected' : ''}>
-      <label className="photo-selection"><input type="checkbox" disabled={locked} aria-label={`Select photo ${index + 1}`} checked={selected.includes(photo.id)} onChange={e => setSelected(previous => e.target.checked ? [...previous, photo.id] : previous.filter(id => id !== photo.id))} />
-        {renderPhoto(photo.url, `Your photo ${index + 1}`)}<strong>{photo.primary ? 'Primary photo' : `Photo ${index + 1}`}</strong>
-      </label><small>{label(photo.status)}</small>{photo.reason && <p>{photo.reason}</p>}
-    </article>)}</div>
-    <div className="photo-toolbar" role="group" aria-label="Shared photo controls">
-      <p role="status">{selected.length} selected · {ids.length} of 4 photos</p>
-      <label className="journey-field">Photo action<select aria-label="Photo action" disabled={locked} value={operation} onChange={e => { setOperation(e.target.value); setMessage('') }}>
-        <option value="add">Add photos</option><option value="remove">Remove selected photos</option><option value="earlier">Move selected earlier</option><option value="later">Move selected later</option><option value="primary">Make selected photo primary</option><option value="refresh">Refresh saved photos</option>
-      </select></label>
-      {operation === 'add' && <label className="journey-field">Choose photos<input aria-label="Choose photos" type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={locked || ids.length === 4 || refreshRequired} onChange={e => {
-        const chosen = Array.from(e.target.files || []); e.target.value = ''; setError(''); setMessage('')
-        if (chosen.length + ids.length > 4) { setFiles([]); setError('You can have up to four profile photos. Choose fewer files or remove existing photos first.'); return }
-        if (chosen.some(file => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || !file.size || file.size > 10 * 1024 * 1024)) { setFiles([]); setError('Choose non-empty JPEG, PNG or WebP photos, up to 10 MB each.'); return }
-        setFiles(chosen)
-      }} /><small>{files.length ? files.map(file => file.name).join(', ') : 'Choose one or multiple photos, then Apply.'}</small></label>}
-      <button className="journey-primary" disabled={locked || operation === 'add' && (!files.length || ids.length === 4 || refreshRequired)} onClick={() => void apply()}>{busy ? 'Saving photos…' : 'Apply photo action'}</button>
-    </div>
-    {progress > 0 && <progress aria-label="Upload progress" max={100} value={progress} />}
-    {error && <p className="journey-error" role="alert">{error}</p>}{message && <p role="status">{message}</p>}
+    <p>Show your best side. Add at least one photo to continue, up to four in total.</p>
+    <p className="photo-help">Drag photos to reorder, or select a photo and use the arrows. Your first photo is your main photo.</p>
+    <input ref={picker} className="photo-picker" aria-label="Choose photos" type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={locked || refreshRequired || ids.length === 4} onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ''; upload(files) }} />
+    <div className="photo-slot-grid">{Array.from({ length: 4 }, (_, index) => {
+      const photo = journey.photos[index]
+      return photo ? <article key={photo.id} className={`photo-slot${selected === photo.id ? ' is-selected' : ''}`} draggable={!locked && !refreshRequired} onDragStart={event => { setDragged(photo.id); event.dataTransfer.setData('text/plain', String(photo.id)); event.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => setDragged(null)} onDragOver={event => { if (dragged !== null && !locked) event.preventDefault() }} onDrop={event => { event.preventDefault(); if (dragged !== null) move(ids.indexOf(dragged), index); setDragged(null) }}>
+        <button className="photo-tile" aria-label={`Select photo ${index + 1}`} aria-pressed={selected === photo.id} disabled={locked || refreshRequired} onClick={() => setSelected(selected === photo.id ? null : photo.id)}>{renderPhoto(photo.url, `Your photo ${index + 1}`)}<span className="photo-position">{index === 0 ? 'Main photo' : index + 1}</span></button>
+        <button className="photo-remove" aria-label={`Remove photo ${index + 1}`} disabled={locked || refreshRequired} onClick={() => { if (window.confirm('Remove this photo?' + (ids.length === 1 ? ' Add another photo before continuing or discovering people.' : ''))) void perform(async () => { onChanged(await journeyAction(`/photos/${photo.id}`, undefined, 'DELETE')); setSelected(null) }) }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" /></svg></button>
+        <small className="photo-review-label">{label(photo.status)}</small>
+      </article> : <button key={'empty-' + index} className="photo-slot photo-add" aria-label={`Add photo ${index + 1}`} disabled={locked || refreshRequired} onClick={() => picker.current?.click()}><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 10v20M10 20h20" /></svg><span>Add photo</span></button>
+    })}</div>
+    {selected !== null && ids.includes(selected) && <div className="photo-reorder" role="group" aria-label="Reorder selected photo"><span>Photo {ids.indexOf(selected) + 1} selected</span><button aria-label="Move photo earlier" disabled={locked || refreshRequired || ids.indexOf(selected) === 0} onClick={() => move(ids.indexOf(selected), ids.indexOf(selected) - 1)}>Move left</button><button aria-label="Move photo later" disabled={locked || refreshRequired || ids.indexOf(selected) === ids.length - 1} onClick={() => move(ids.indexOf(selected), ids.indexOf(selected) + 1)}>Move right</button></div>}
+    <p className="photo-count" role="status">{ids.length} of 4 photos {ids.length ? '- Ready to continue' : '- At least one required'}</p>
+    {busy && <p role="status">Saving photos...</p>}{progress > 0 && <progress aria-label="Upload progress" max={100} value={progress} />}
+    {error && <p className="journey-error" role="alert">{error}</p>}{refreshRequired && <button disabled={locked} onClick={() => void perform(async () => { onChanged(await fetchJourney()); setRefreshRequired(false) }, true)}>Refresh saved photos</button>}{message && <p role="status">{message}</p>}
+    <small>Location metadata is removed. Pending photos carry a review label while reviews are on hold.</small>
   </section>
 }

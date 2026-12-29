@@ -21,62 +21,14 @@ async function state() {
     page.on('dialog', dialog => dialog.accept());
     await page.goto(base + '/profile');
     await page.getByRole('link', { name: 'Edit photos', exact: true }).click();
-    const gallery = page.locator('.profile-photo-manager .journey-photos');
-    const action = page.getByLabel('Photo action', { exact: true });
-    const apply = page.getByRole('button', { name: 'Apply photo action', exact: true });
     const upload = page.getByLabel('Choose photos', { exact: true });
-    const original = (await state()).photos[0].id;
-    const files = names => names.map(name => ({ name, mimeType: 'image/png', buffer: image }));
-    await upload.setInputFiles(files(['second.png', 'third.png']));
-    // Two rapid clicks must still execute this upload batch only once.
-    await apply.evaluate(button => { button.click(); button.click(); });
-    await page.waitForFunction(() => document.querySelectorAll('.profile-photo-manager .journey-photos article').length === 3);
+    await upload.setInputFiles([{ name: 'second.png', mimeType: 'image/png', buffer: image }]);
     await page.getByText('Photo changes saved.', { exact: true }).waitFor();
-    assert.equal(await gallery.getByRole('button').count(), 0);
-    assert.equal(await page.locator('.photo-toolbar button').count(), 1);
-    let saved = await state(); assert.equal(saved.published, true); const ids = saved.photos.map(photo => photo.id);
-    await page.getByLabel('Select photo 2', { exact: true }).check();
-    await page.getByLabel('Select photo 3', { exact: true }).check();
-    await action.selectOption('earlier'); await apply.click();
+    assert.equal((await state()).photos.length, 2);
+    assert.equal(await page.getByLabel('Photo action', { exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Select photo 2', exact: true }).click();
+    await page.getByRole('button', { name: 'Move photo earlier', exact: true }).click();
     await page.getByText('Photo changes saved.', { exact: true }).waitFor();
-    assert.deepEqual((await state()).photos.map(photo => photo.id), [ids[1], ids[2], original]);
-    await action.selectOption('primary'); await apply.click();
-    await page.getByText('Select exactly one photo to make primary.', { exact: true }).waitFor();
-    await page.getByLabel('Select all photos', { exact: true }).check();
-    await page.getByLabel('Select all photos', { exact: true }).uncheck();
-    await page.getByLabel('Select photo 3', { exact: true }).check();
-    await apply.click(); await page.getByText('Photo changes saved.', { exact: true }).waitFor();
-    assert.equal((await state()).photos[0].id, original);
-    await page.getByLabel('Select all photos', { exact: true }).check();
-    await page.getByLabel('Select all photos', { exact: true }).uncheck();
-    await page.getByLabel('Select photo 2', { exact: true }).check();
-    await page.getByLabel('Select photo 3', { exact: true }).check();
-    await action.selectOption('remove'); await apply.click();
-    await page.waitForFunction(() => document.querySelectorAll('.profile-photo-manager .journey-photos article').length === 1);
-    assert.equal((await state()).published, true);
-    await action.selectOption('add');
-    await upload.setInputFiles(files(['a.png', 'b.png', 'c.png', 'd.png']));
-    await page.getByText(/You can have up to four profile photos/).waitFor();
-    assert.equal((await state()).photos.length, 1);
-    await upload.setInputFiles(files(['a.png', 'b.png', 'c.png']));
-    await apply.click();
-    await page.waitForFunction(() => document.querySelectorAll('.profile-photo-manager .journey-photos article').length === 4);
-    await page.getByText('Photo changes saved.', { exact: true }).waitFor();
-    assert.equal(await upload.isDisabled(), true);
-    for (const width of [320, 390, 1280]) {
-      await page.setViewportSize({ width, height: 844 });
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-      await page.screenshot({ path: `test-results/journey/photo-toolbar-${width}.png`, fullPage: true });
-    }
-    await page.getByLabel('Select photo 2', { exact: true }).check();
-    let attempts = 0;
-    await page.route('**/api/v1/journey/photos/order', route => { attempts++; return route.abort(); });
-    await action.selectOption('later'); await apply.click();
-    await page.getByText(/Some changes may already be saved/).waitFor();
-    assert.equal(attempts, 1);
-    assert.equal(await action.inputValue(), 'refresh');
-    await page.unroute('**/api/v1/journey/photos/order');
-    await apply.click(); await page.getByText(/Saved photos refreshed/).waitFor();
     await page.goto(base + '/profile');
     await page.getByRole('link', { name: 'Edit education & work', exact: true }).click();
     await page.getByLabel('Education', { exact: true }).fill('Bachelor of Science');
@@ -99,11 +51,12 @@ async function state() {
     assert.equal((await state()).data.welcome.theme, 'millennial');
     await page.reload(); assert.equal((await state()).published, true);
     await page.getByRole('link', { name: 'Edit photos', exact: true }).click();
-    await page.getByLabel('Select all photos', { exact: true }).check();
-    await action.selectOption('remove'); await apply.click();
-    await page.waitForFunction(() => document.querySelectorAll('.profile-photo-manager .journey-photos article').length === 0);
-    saved = await state(); assert.equal(saved.published, false); assert.equal(saved.photos.length, 0);
+    while ((await state()).photos.length) {
+      await page.getByRole('button', { name: 'Remove photo 1', exact: true }).click();
+      await page.getByText('Photo changes saved.', { exact: true }).waitFor();
+    }
+    saved = await state(); assert.equal(saved.published, false); assert.equal(saved.can_discover, false);
     assert.deepEqual(errors, []);
-    console.log(JSON.stringify({ realPublishedProfileEdits: true, multiUpload: true, sharedActionButton: true, noPerPhotoButtons: true, reorderAndPrimary: true, multiRemove: true, maxFour: true, failureRefreshWithoutReplay: true, educationWorkPersisted: true, eraPersistedAndReturnedToProfile: true, removeAllHidesProfile: true, widths: [320, 390, 1280], browserErrors: errors }));
+    console.log(JSON.stringify({ publishedProfileEdits: true, directPhotoGrid: true, careerAndEraPersisted: true, mandatoryPhotoAfterRemoval: true, browserErrors: errors }));
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

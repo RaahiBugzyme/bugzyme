@@ -20,7 +20,7 @@ async function request(who,url,method='GET',body){const r=await fetch(api+url,{m
   await page.goto(base+'/onboarding/era');await page.getByRole('button',{name:/^Next/}).click();await page.waitForURL('**/setup/welcome');
   async function next(expected){await page.getByRole('button',{name:/Save & continue/}).click();await page.waitForURL('**/setup/'+expected);await page.locator('.journey-panel h1').waitFor();}
   await next('identity');await page.getByLabel(/^Display name/).fill('Ava Test');await page.getByLabel(/^Date of birth/).fill('1995-01-01');await page.getByLabel(/^Gender/).selectOption('female');await next('photos');
-  await page.getByLabel('Choose photos',{exact:true}).setInputFiles(path.resolve(__dirname,'../test-results/journey/photo.png'));await page.getByRole('button',{name:'Apply photo action',exact:true}).click();await page.getByText('Pending',{exact:true}).waitFor();await next('introduction');
+  await page.getByLabel('Choose photos',{exact:true}).setInputFiles(path.resolve(__dirname,'../test-results/journey/photo.png'));await page.getByText('Pending',{exact:true}).waitFor();await next('introduction');
   await page.getByLabel('A little about you',{exact:false}).fill('Books, board games, and good conversations.');await next('purposes');
   assert.equal(await page.getByRole('radio').count(),7);
   for (const name of ['Dating','Marriage','Friendship & companionship','Conversation & learning','Travel, activities & partner in crime','Exploring','Long-term relationship','Dating']) {

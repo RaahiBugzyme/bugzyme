@@ -1,5 +1,7 @@
 # MaiBee operating requirements
 
+Photo onboarding (2026-12-29): require at least one usable profile photo to complete the photo step, browse discovery or publish, including during the review hold. Pending photos count while the hold is active; rejected photos do not. Use a direct four-slot gallery with add, remove and drag/accessible arrow reordering; no action dropdown or Apply button. Era/theme remains appearance-only; remove the redundant numeric age-preset dropdown while preserving explicit user-defined age filters and existing saved preferences. Never silently relax mutual filters or publish private drafts to fill discovery.
+
 The user requires all released functionality, including future additions, to remain available continuously. Preserve this requirement when implementing, testing and deploying changes.
 
 Hosting decision (2026-12-23): the user explicitly declined paid hosting and requested code-based GitHub automation. Keep this free-hosting constraint for future work; do not propose or apply a paid upgrade as an accepted decision. Use best-effort monitoring and application recovery, and state platform availability limits accurately.
