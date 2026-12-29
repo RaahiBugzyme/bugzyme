@@ -1,3 +1,4 @@
+const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -23,7 +24,8 @@ const routes = ['/', '/login','/register','/forgot-password','/reset-password','
         window.WebSocket=class {static OPEN=1; readyState=1; constructor(){setTimeout(()=>this.onopen?.(),10)} send(){} close(){this.readyState=3}};
       },theme);
       const candidate={user_id:2,name:longName,age:31,photos:[photo,photo],photo_url:photo,bio:'A relaxed introduction about books and travel.',prompt:'What are you reading?',shared_interests:['books'],interests:['books'],languages:['en'],availability:['evenings'],city:'Thiruvananthapuram',purpose:'dating',priority:1,reason:'Shared interests',review_pending:true,verification_status:'pending',photo_review_status:'pending'};
-      const journey={revision:1,review_on_hold:true,published:true,paused:false,can_publish:true,auto_publish_ready:true,can_discover:true,government_id_required:false,eligibility_message:null,safety_state:'pending',content_status:'pending',is_reviewer:true,completed:setup,steps:setup,next_step:'review',needs_theme:false,cities:[{id:'1',label:'Thiruvananthapuram, India'}],catalogs:{dating:[]},upload_requirements:{categories:['face','government'],count:2,required:2,ready:true},photos:[1,2,3,4].map(id=>({id,url:photo,primary:id===1,status:'pending',reason:null})),data:{welcome:{theme},identity:{display_name:longName,date_of_birth:'1995-01-01',gender:'female'},photos:{},introduction:{bio:'A little about me.',languages:['en'],prompt:'Tell me about your favourite book.'},purposes:{selected:['dating']},boundaries:{romantic_genders:['everyone']},interests:{interests:['books','music']},personality:{},communication:{},lifestyle:{profession:'Software Engineer',education:'Bachelors',work:'Platform Lead',company:'Example Company',institute:'Example Institute'},preferences:{criteria:{},discovery:{mode:'global'},by_intent:{}},location:{city_id:'1'},privacy:{discoverable:true},review:{confirmed:true}}};
+      const journey={revision:1,review_on_hold:true,published:true,paused:false,can_publish:true,auto_publish_ready:true,can_discover:true,government_id_required:false,eligibility_message:null,safety_state:'pending',content_status:'pending',is_reviewer:true,completed:setup,steps:setup,next_step:'review',needs_theme:false,cities:[{id:'1',label:'Thiruvananthapuram, India'}],catalogs:{dating:[]},upload_requirements:{categories:['face','government'],count:2,required:2,ready:true},photos:[1,2,3,4].map(id=>({id,url: id % 2 ? photo+'#'+id : photo.replace('height%3D%22500%22', 'height%3D%22250%22')+'#'+id,primary:id===1,status:'pending',reason:null})),data:{welcome:{theme},identity:{display_name:longName,date_of_birth:'1995-01-01',gender:'female'},photos:{},introduction:{bio:'A little about me.',languages:['en'],prompt:'Tell me about your favourite book.'},purposes:{selected:['dating']},boundaries:{romantic_genders:['everyone']},interests:{interests:['books','music']},personality:{},communication:{},lifestyle:{profession:'Software Engineer',education:'Bachelors',work:'Platform Lead',company:'Example Company',institute:'Example Institute'},preferences:{criteria:{},discovery:{mode:'global'},by_intent:{}},location:{city_id:'1'},privacy:{discoverable:true},review:{confirmed:true}}};
+      if(process.env.PROFILE_SHARED_TEST==='1'){journey.content_status='approved';journey.data.privacy.share_profession=true;}
       await context.route('**/*',async route=>{
         const url=new URL(route.request().url()),p=url.pathname;
         if(url.origin===base&&!p.startsWith('/api/')&&!['/me','/health','/chats'].includes(p)&&!p.startsWith('/messages/')) {
@@ -55,10 +57,28 @@ const routes = ['/', '/login','/register','/forgot-password','/reset-password','
         return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(body)});
       });
       const page=await context.newPage(); let errors=[]; page.on('pageerror',error=>errors.push(error.message));
-      for (const route of (process.env.MOBILE_ROUTE ? routes.filter(route=>route===process.env.MOBILE_ROUTE) : routes)) {
+      for (const route of (process.env.PROFILE_GALLERY_TEST === '1' ? ['/profile', '/discover/2?purpose=dating&priority=1'] : process.env.MOBILE_ROUTE ? routes.filter(route=>route===process.env.MOBILE_ROUTE) : routes)) {
         errors=[];
         await page.goto(base+route,{waitUntil:'domcontentloaded'});
         await page.waitForTimeout(160);
+        if (process.env.PROFILE_GALLERY_TEST === '1') {
+          if (route === '/profile') {
+            await page.getByRole('heading', {name:'Your photos', exact:true}).waitFor();
+            assert.equal(await page.locator('.journey-profile-gallery img').count(), 4);
+            await page.getByRole('button', {name:'Preview my profile', exact:true}).click();
+            await page.getByRole('region', {name:'Public profile preview'}).waitFor();
+            assert.equal(await page.locator('.journey-profile-gallery img').count(), 4);
+            const content = await page.locator('.journey-profile-details').innerText();
+            assert.equal(content.includes('Software Engineer'), process.env.PROFILE_SHARED_TEST === '1', 'Profession follows share consent');
+            assert.equal(content.includes('A little about me.'), process.env.PROFILE_SHARED_TEST === '1', 'Introduction follows public moderation visibility');
+            assert.ok(!content.includes('Your introduction will appear here'));
+            assert.equal(await page.locator('.journey-profile-details p:empty, .journey-profile-details blockquote:empty').count(), 0);
+          }
+          await page.locator('.journey-profile-gallery img').first().waitFor();
+          const images = await page.locator('.journey-profile-gallery img').evaluateAll(images => images.map(img => ({width:img.clientWidth,height:img.clientHeight,naturalWidth:img.naturalWidth,naturalHeight:img.naturalHeight,fit:getComputedStyle(img).objectFit})));
+          for (const img of images) { assert.equal(img.fit, 'contain'); assert.ok(img.naturalWidth > 0); assert.ok(Math.abs(img.width/img.height-img.naturalWidth/img.naturalHeight)<0.02, 'Photo preserves its original ratio'); }
+          await page.screenshot({path:path.join(out,`profile-${width}-${theme}-${route==='/profile'?'preview':'public'}.png`),fullPage:true});
+        }
         const issues=await page.evaluate(()=>{
           const issues=[];
           if(document.documentElement.scrollWidth>innerWidth+2)issues.push({kind:'page-overflow',width:document.documentElement.scrollWidth});
@@ -78,7 +98,7 @@ const routes = ['/', '/login','/register','/forgot-password','/reset-password','
         if(width===390&&theme==='genz'&&['/discover','/setup/privacy','/setup/review','/conversations/9','/settings'].includes(route))await page.screenshot({path:path.join(out,route.replaceAll('/','-').slice(1)+'.png'),fullPage:true});
       }
       await context.close();
-      console.log(JSON.stringify({theme,width,screens:routes.length,issues:results.filter(r=>r.theme===theme&&r.width===width).reduce((n,r)=>n+r.issues.length,0)}));
+      console.log(JSON.stringify({theme,width,screens:results.filter(r=>r.theme===theme&&r.width===width).length,issues:results.filter(r=>r.theme===theme&&r.width===width).reduce((n,r)=>n+r.issues.length,0)}));
     }
     fs.writeFileSync(path.join(out,'audit.json'),JSON.stringify(results,null,2));
     const failures=results.filter(r=>r.issues.some(i=>['page-overflow','outside-viewport','runtime'].includes(i.kind)));

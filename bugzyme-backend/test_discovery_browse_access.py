@@ -1,9 +1,21 @@
-"""Browsing does not require completed uploads; publication still does."""
+"""Browsing requires a profile photo; identity evidence follows review policy."""
+import pytest
 from datetime import date
 from types import SimpleNamespace
 from unittest.mock import Mock
 from unittest.mock import patch
 from app import journey_service as service
+
+
+@pytest.fixture(autouse=True)
+def profile_photo(monkeypatch):
+    # Existing members have a usable photo; identity evidence is tested separately.
+    monkeypatch.setattr(service, 'photos', lambda *args, **kwargs: [(SimpleNamespace(id=1), SimpleNamespace(status='approved'))])
+
+
+def test_browsing_requires_a_usable_profile_photo(monkeypatch):
+    monkeypatch.setattr(service, 'photos', lambda *args, **kwargs: [])
+    assert 'photo' in service.readiness(Mock(info={}), member(), browsing=True).lower()
 
 
 def member(**changes):

@@ -12,6 +12,7 @@ export type JourneyData = Record<string, Section> & { preferences: Preferences }
 export type Photo = { id: number; url: string; primary: boolean; status: string; reason: string | null }
 export type CatalogField = { field: string; premium: boolean; enabled: boolean; reason: string | null; modes: Array<Criterion['mode']> }
 export interface Journey {
+  verification_status?: 'verified' | 'pending' | 'not_submitted';
   review_on_hold?: boolean;
   auto_publish_ready?: boolean;
   can_discover?: boolean;
