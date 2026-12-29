@@ -1,0 +1,11 @@
+.photo-selection { display: grid; gap: .65rem; cursor: pointer; position: relative; }
+.photo-selection input { position: absolute; top: .65rem; left: .65rem; width: 24px; height: 24px; z-index: 1; accent-color: var(--ep); }
+.photo-selection:focus-within { outline: 3px solid var(--es); outline-offset: 5px; border-radius: 16px; }
+.journey-photos .photo-is-selected { outline: 2px solid var(--ep); outline-offset: 5px; border-radius: 16px; }
+.photo-selection img { width: 100%; }
+.photo-select-all { display: flex; align-items: center; gap: .7rem; min-height: 44px; }
+.photo-select-all input { width: 22px; height: 22px; accent-color: var(--ep); }
+.photo-toolbar { border: 1px solid var(--cbr); border-radius: 18px; padding: 1rem; margin-top: 1.5rem; }
+.photo-toolbar .journey-field { margin: 1rem 0; }
+.photo-toolbar input[type=file] { font-size: .85rem; }
+.photo-toolbar small { overflow-wrap: anywhere; }
