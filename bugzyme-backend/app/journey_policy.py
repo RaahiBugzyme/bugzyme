@@ -17,6 +17,7 @@ PREMIUM = set(CATALOG["premium"])
 SENSITIVE = {"religion", "ethnicity"}
 OPTIONS = CATALOG["options"]
 STEPS = CATALOG["steps"]
+CAREER_FIELDS = {"profession", "education", "work", "company", "institute"}
 CONSENT_VERSION = "journey-privacy-1"
 PRIVACY = {"share_profession", "share_education", "share_work", "share_company", "share_institute", "share_interests", "share_distance", "share_city", "share_pronouns", "share_languages", "share_availability", "personalization", "training", "reminders", "religion_matching", "ethnicity_matching", "friendship_fallback", "friendship_discovery"}
 
@@ -148,7 +149,7 @@ def validate_section(section, value, data, premium=False, complete=False):
     if not isinstance(value, dict):
         raise ValueError("Expected an object")
     allowed = {
-        "welcome": {"theme"}, "identity": {"display_name", "date_of_birth", "gender", "gender_description", "pronouns"},
+        "welcome": {"theme"}, "education_work": CAREER_FIELDS, "identity": {"display_name", "date_of_birth", "gender", "gender_description", "pronouns"},
         "photos": set(), "introduction": {"bio", "languages", "prompt"}, "purposes": {"selected", "exploring_confirmed"},
         "boundaries": {"romantic_genders", "allow_related_romance"},
         "interests": {"interests", "activities", "suggestion"}, "personality": {"personality", "humor"},

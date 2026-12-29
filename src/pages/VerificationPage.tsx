@@ -76,7 +76,7 @@ export default function VerificationPage() {
     <header className="journey-top"><Link to="/">MaiBee <BowIcon /></Link><Link to="/settings">Settings</Link></header>
     <section className="journey-panel verification-panel">
       <div className="verification-heading"><p className="journey-eyebrow">Verification Required</p><span aria-label="Step 2 of 2">● ●</span></div><h1>Prove you're real,<br />not AI 🛡️</h1>
-      <p>Welcome to MaiBee. Upload any two categories: a clear selfie, college / office ID, or government ID.</p>
+      <p>{journey?.review_on_hold ? 'Add a selfie or identity documents now, or continue and finish verification later.' : 'Welcome to MaiBee. Upload any two categories: a clear selfie, college / office ID, or government ID.'}</p>
       <p className="journey-notice">Manual document checks are currently deferred. Uploads do not prove identity or age and do not grant a verified badge.</p>
       {error && <p role="alert" className="journey-error">{error}</p>}{message && <p role="status" className="journey-notice">{message}</p>}{loading && <p role="status">Loading your saved uploads…</p>}
       {status && !status.verification_available && <p className="journey-notice">Uploads are temporarily unavailable. Your profile draft stays saved. Refresh status to retry.</p>}
@@ -88,8 +88,8 @@ export default function VerificationPage() {
       {journey && <SocialProfileEditor journey={journey} disabled={busy || loading} onSaved={setJourney} />}
       <p className="verification-privacy">🔒 Documents stay private regardless of your social link visibility. Files are encrypted in storage, restricted to authorized reviewers, and removed under the retention policy.</p>
       {progress > 0 && <progress max={100} value={progress} aria-label="Evidence upload progress" />}
-      <p role="status">{requirements?.previously_verified ? 'Your previously approved verification is retained.' : journey?.review_on_hold ? 'Verification is optional while reviews are on hold.' : (requirements?.count || 0) + ' of 2 required categories uploaded'}{ready ? ' · Ready to continue.' : ' · Choose any two categories.'}</p>
-      <footer className="journey-footer"><Link to="/setup/age">{"\u2190"} Age details</Link><button disabled={busy || loading} onClick={() => { setError(''); void reload() }}>Refresh status</button><button className="journey-primary" disabled={(!ready && !journey?.review_on_hold) || busy || loading} onClick={() => navigate(journey?.can_discover ? '/discover' : '/setup/resume')}>I'm real, let me in →</button></footer>
+      <p className="verification-summary" role="status">{requirements?.previously_verified ? 'Your previously approved verification is retained.' : journey?.review_on_hold ? 'You can continue without verification for now. Your uploads stay private.' : ready ? 'Your uploads are saved. You can continue.' : `${requirements?.count || 0} of 2 categories uploaded. Choose any two to continue.`}</p>
+      <footer className="journey-footer"><Link to="/setup/age">{"\u2190"} Age details</Link><button disabled={busy || loading} onClick={() => { setError(''); void reload() }}>Refresh status</button><button className="journey-primary" disabled={(!ready && !journey?.review_on_hold) || busy || loading} onClick={() => navigate(journey?.can_discover ? '/discover' : '/setup/resume')}>{journey?.review_on_hold ? 'Continue to my profile' : "I'm real, let me in \u2192"}</button></footer>
     </section>
   </main>
 }

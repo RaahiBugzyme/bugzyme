@@ -84,11 +84,11 @@ async function state() {
     await page.getByLabel('Company', { exact: true }).fill('Example Studio');
     await page.getByLabel('College / institute', { exact: true }).fill('Example College');
     await page.getByRole('button', { name: 'Save & continue', exact: false }).click();
-    await page.waitForURL('**/setup/preferences');
+    await page.waitForURL('**/setup/lifestyle');
     saved = await state();
     assert.equal(saved.data.lifestyle.education, 'Bachelor of Science');
     assert.equal(saved.data.lifestyle.work, 'Product designer'); assert.equal(saved.published, true);
-    await page.goto(base + '/setup/lifestyle');
+    await page.goto(base + '/setup/education_work');
     assert.equal(await page.getByLabel('Education', { exact: true }).inputValue(), 'Bachelor of Science');
     assert.equal(await page.getByLabel('Company', { exact: true }).inputValue(), 'Example Studio');
     await page.goto(base + '/profile');

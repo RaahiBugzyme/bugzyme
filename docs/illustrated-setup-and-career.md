@@ -1,0 +1,9 @@
+# Illustrated setup and separate career screen
+
+Education & Work is its own optional setup page before Lifestyle and has its own profile edit link. Lifestyle shows everyday values, routines and purpose-relevant preferences. Career edits continue to use the established canonical lifestyle storage and mirror profession/education into UserProfile, preserving existing answers, sharing consents, recommendation integration and compatibility with older clients. Existing completed Lifestyle steps count toward the new page for display; the new optional page adds no publication requirement. No database migration is needed.
+
+Interest, activity, personality, communication, values and other curated choices use original SVG line artwork with soft accent colors, consistent selectable cards and visible selected indicators. Icons are decorative; text, accessible names, pressed states, search and selection limits remain authoritative. Purpose cards and setup headings use the same visual language. Mobile cards use two columns, desktop cards three, and reduced-motion preferences are respected.
+
+When reviews are on hold, verification now explains that members can continue without uploading and that documents stay private. The continuation button says “Continue to my profile.” When the hold ends, the two-category count and requirement still apply. Upload endpoints, existing evidence, review status and document controls are unchanged.
+
+Validation includes 198 frontend tests; 135 backend tests covering career storage compatibility, optional completion, publication and existing journey behavior; a real local published-profile editing flow; and illustrated-screen browser checks across all three themes at 320, 390 and 1280 pixels. Browser checks cover semantic SVGs, equal card columns, selection/search, a dedicated career page, no career fields on Lifestyle and consistent optional-verification messaging. Test accounts and images are local only.

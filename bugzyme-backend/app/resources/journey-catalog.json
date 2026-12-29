@@ -10,6 +10,7 @@
     "interests",
     "personality",
     "communication",
+    "education_work",
     "lifestyle",
     "preferences",
     "location",
@@ -452,6 +453,11 @@
       "I’m vibing",
       "I’m interested",
       "Connect"
+    ],
+    "education_work": [
+      "Education & Work",
+      "Education & Work",
+      "Education & Work"
     ]
   }
 }

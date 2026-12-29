@@ -1,0 +1,24 @@
+.choice-art { width: 42px; height: 42px; flex: 0 0 auto; overflow: visible; color: #e9b5ff; }
+.choice-art-wash { fill: currentColor; opacity: .1; }
+.choice-art-book, .choice-art-graduate, .choice-art-code { color: #a6caff; }
+.choice-art-music, .choice-art-dance, .choice-art-heart, .choice-art-rings { color: #ffb3d0; }
+.choice-art-plant, .choice-art-mountain, .choice-art-cycle { color: #9edbc3; }
+.choice-art-cup, .choice-art-food, .choice-art-sun { color: #f7ce98; }
+.choice-art-camera, .choice-art-globe, .choice-art-plane { color: #a2dcdf; }
+.journey-choices > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.journey-choices > div > button { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-height: 118px; padding: 16px; text-align: left; border-radius: 20px; position: relative; background: linear-gradient(135deg, #ffffff08, #ffffff02); transition: border-color .18s, background .18s, transform .18s; }
+.journey-choices button > span { font-weight: 650; font-size: 14px; }
+.journey-choices button:hover { transform: translateY(-2px); border-color: var(--ep); }
+.journey-choices button[aria-pressed=true] .choice-art { color: #fff; }
+.choice-check { position: absolute; top: 12px; right: 12px; width: 19px; height: 19px; border: 1px solid #ffffff40; border-radius: 50%; display: grid; place-items: center; }
+.choice-check svg { width: 13px; height: 13px; }
+.journey-choices button[aria-pressed=true] .choice-check { background: var(--ep); border-color: var(--ep); }
+.journey-step-art { display: flex; align-items: center; gap: 18px; margin: 20px 0; }
+.journey-step-art > .choice-art { width: 68px; height: 68px; padding: 10px; border-radius: 22px; background: linear-gradient(135deg, color-mix(in srgb, var(--ep) 18%, transparent), transparent); }
+.journey-step-art h1 { margin: 0; }
+.journey-purpose-card > .choice-art { width: 45px; height: 45px; margin-bottom: 5px; }
+.journey-choices legend { font-size: 17px; margin-bottom: 16px; }
+.journey-choices legend small { font-weight: 400; }
+@media (min-width: 900px) { .journey-shell.journey-illustrated { max-width: 700px; } .journey-illustrated .journey-choices > div { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (max-width: 360px) { .journey-choices > div > button { padding: 12px; } .journey-step-art { gap: 10px; } .journey-step-art > .choice-art { width: 50px; height: 50px; } }
+@media (prefers-reduced-motion:reduce) { .journey-choices button:hover { transform: none; } }

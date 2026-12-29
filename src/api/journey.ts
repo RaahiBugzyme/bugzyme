@@ -33,7 +33,7 @@ export const languageLabels = catalog.language_labels as Record<string, string>
 export const text = (value: unknown) => typeof value === 'string' ? value : ''
 export const list = (value: unknown): string[] => Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
 export const flag = (value: unknown) => value === true
-export const label = (value: string) => languageLabels[value] || value.replace(/_/g, ' ').replace(/^\w/, v => v.toUpperCase())
+export const label = (value: string) => value === 'education_work' ? 'Education & Work' : languageLabels[value] || value.replace(/_/g, ' ').replace(/^\w/, v => v.toUpperCase())
 export const purposeLabel = (id: string) => catalog.purposes.find(p => p.id === id)?.label || label(id)
 export const purposeCopy = (id: string, generation: GenerationId) => catalog.purposes.find(p => p.id === id)?.themes[generation === 'millennial' ? 2 : generation === 'zillenial' ? 1 : 0] || purposeLabel(id)
 export const heading = (step: string, generation: GenerationId) => (catalog.heading_copy as Record<string, string[]>)[step]?.[generation === 'millennial' ? 2 : generation === 'zillenial' ? 1 : 0] || label(step)

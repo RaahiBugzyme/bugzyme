@@ -182,7 +182,7 @@ def readiness(db, row, publication=False, browsing=False):
         return "Your profile is paused"
     if publication and review_on_hold() and not publication_consent(row):
         return "Confirm your profile and privacy choices before publishing"
-    if publication and not review_on_hold() and set(policy.visible_steps(row.data)) - set(row.completed):
+    if publication and not review_on_hold() and set(policy.visible_steps(row.data)) - {"education_work"} - set(row.completed):
         return "Finish your profile review before publishing"
     return None
 
@@ -217,8 +217,11 @@ def own_response(db, user, row, reviewer=False):
         government_review = {}
     uploads = upload_requirements(db, row)
     needs_government_id = "government" not in uploads["categories"]
-    next_step = next((step for step in steps if step not in row.completed), "review")
-    return {"revision": row.revision, "data": {key: value for key, value in row.data.items() if not key.startswith("_retired_")}, "completed": row.completed, "steps": steps, "next_step": next_step,
+    completed = [step for step in steps if step in row.completed or step == "education_work" and "lifestyle" in row.completed]
+    next_step = next((step for step in steps if step not in completed), "review")
+    own_data = {key: value for key, value in row.data.items() if not key.startswith("_retired_")}
+    own_data["education_work"] = {key: value for key, value in row.data.get("lifestyle", {}).items() if key in policy.CAREER_FIELDS}
+    return {"revision": row.revision, "data": own_data, "completed": completed, "steps": steps, "next_step": next_step,
         "purpose_update_message": "Choose exactly one connection purpose to continue. Your previous choices and filters are saved privately; select the one you want and review your profile before publishing again." if row.data.get("single_purpose_update_pending") else "Connection choices now separate Friendship & companionship from Conversation & learning. Travel, activities and partner-in-crime adventures share one option. Choose the type you want and review your filters before publishing again. Travel remains separate; professional connections are unavailable." if row.data.get("purpose_update_pending") else None,
         "needs_theme": not row.data.get("welcome", {}).get("theme"), "published": row.published and not readiness(db, row), "paused": row.paused,
         "review_on_hold": review_on_hold(), "auto_publish_ready": publication_consent(row) and not reason, "can_publish": not reason, "government_id_required": needs_government_id, "eligibility_message": reason, "safety_state": row.safety_state,
@@ -316,6 +319,10 @@ def save(db, user, payload):
         row.verification_id = None
         row.safety_state = "pending"
     data[payload.section] = clean
+    if payload.section == "education_work":
+        data["lifestyle"] = {key: value for key, value in data.get("lifestyle", {}).items() if key not in policy.CAREER_FIELDS} | clean
+    elif payload.section == "lifestyle":
+        data["education_work"] = {key: value for key, value in clean.items() if key in policy.CAREER_FIELDS}
     # A radius is meaningful only with an explicitly selected server-known city.
     if payload.section in {"preferences", "location"}:
         prefs = data.get("preferences", {})
@@ -341,7 +348,7 @@ def save(db, user, payload):
         else:
             profile.date_of_birth, profile.gender = date.fromisoformat(clean["date_of_birth"]), clean["gender"]
         user.full_name = clean["display_name"]
-    if payload.section == "lifestyle":
+    if payload.section in {"lifestyle", "education_work"}:
         profile = db.query(models.UserProfile).filter_by(user_id=user.id).first()
         if profile:
             # Preserve the established profession/education schema used by the
